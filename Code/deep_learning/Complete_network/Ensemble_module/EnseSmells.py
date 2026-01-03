@@ -93,3 +93,52 @@ class EnseSmells(nn.Module):
         prediction = self.classifier(fused_features)
         
         return prediction, sem_attn, str_attn
+    
+    def get_explanations(self,embeddings, metrics, threshold = 0.1):
+        """
+        Generate human-readable explanations from attention weights
+        
+        Args:
+            embeddings: Input code embeddings
+            metrics: Input structural metrics
+            threshold: Minimum attention weight to consider important
+            
+        Returns:
+           dict with explanation components
+        """
+        with torch.no_grad():
+            prediction, sem_attn, str_attn = self.forward(embeddings,metrics)
+            
+            # need to get fusion gate weights
+            sem_feat , _ = self.semantic(embeddings)
+            str_feat, _ = self.structural(metrics)
+            cat_inputs = torch.cat([sem_feat,str_feat],dim=1)
+            gate_weight = self.fusion.gate_net(cat_inputs)
+            
+            explanations = {
+                'prediction' : torch.sigmoid(prediction).item(),
+                'semantic_contribution' : gate_weight.item(),
+                'structural_contribution' : 1- gate_weight.item(),
+                'semantic_attention' : sem_attn.cpu().numpy(),
+                'structural_attention' : str_attn.cpu().numpy(),
+                'important_code_positions' : self._get_important_positions(sem_attn, threshold),
+                'important_metrics' : self._get_important_metrics(str_attn,threshold)
+            }
+            
+            return explanations
+        
+        
+    def _get_important_postions(self,attention,threshold) :
+        """extract code postions with attention > threshold"""
+        
+        positions = torch.where(attention > threshold)[1].cpu().tolist()
+        weights = attention[0,positions].cpu().tolist()
+        
+        return list(zip(positions,weights))
+    
+    def _get_important_metrics(self,attention, threshold):
+        """ extracts metrics with attention > threshold """
+        
+        indices = torch.where(attention > threshold)[1].cpu().tolist()
+        weights = attention[0,indices].cpu().tolist()
+        return list(zip(indices,weights))
