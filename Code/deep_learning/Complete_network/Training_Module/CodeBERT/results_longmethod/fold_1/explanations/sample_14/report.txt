@@ -1,0 +1,43 @@
+
+================================================================================
+CODE SMELL DETECTION EXPLANATION REPORT
+================================================================================
+
+PREDICTION SUMMARY
+------------------
+Detected Class    : Code Smell
+Probability       : 99.72%
+Confidence Level  : 99.45%
+
+MODEL DECISION BREAKDOWN
+------------------------
+Branch Contributions:
+  → Semantic (Code Pattern) : 12.9%
+  → Structural (Metrics)    : 87.1%
+  → Dominant Branch         : Structural (Metrics)
+
+SEMANTIC ANALYSIS (Code Attention)
+-----------------------------------
+Attention Statistics:
+  • Maximum Weight : 0.0120
+  • Average Weight : 0.0118
+  • Key Positions  : 0 locations highlighted
+
+
+STRUCTURAL ANALYSIS (Metrics Attention)
+----------------------------------------
+Total Metrics: 26
+
+Top Contributing Metrics:
+  1. Metric_23            : Weight=0.3411, Value=44.000
+  2. Metric_5             : Weight=0.1669, Value=48.000
+  3. Metric_3             : Weight=0.0803, Value=10.000
+  4. Metric_6             : Weight=0.0544, Value=0.000
+  5. Metric_11            : Weight=0.0346, Value=0.000
+  6. Metric_21            : Weight=0.0313, Value=0.000
+  7. Metric_9             : Weight=0.0262, Value=9.000
+  8. Metric_1             : Weight=0.0243, Value=1.000
+  9. Metric_2             : Weight=0.0240, Value=8.000
+  10. Metric_17            : Weight=0.0211, Value=6.000
+
+================================================================================

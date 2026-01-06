@@ -1,0 +1,10 @@
+{
+  "total_samples": 20,
+  "smell_type": "LongMethod",
+  "model_type": "CodeBERT",
+  "correct_predictions": 19,
+  "accuracy": 0.95,
+  "average_confidence": 0.9262746692169458,
+  "average_semantic_contribution": 0.6204433873295784,
+  "average_structural_contribution": 0.3795566126704216
+}

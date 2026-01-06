@@ -128,13 +128,13 @@ class EnseSmells(nn.Module):
             return explanations
         
         
-    def _get_important_postions(self,attention,threshold) :
-        """extract code postions with attention > threshold"""
+    def _get_important_positions(self, attention, threshold):
+        """extract code positions with attention > threshold"""
         
         positions = torch.where(attention > threshold)[1].cpu().tolist()
-        weights = attention[0,positions].cpu().tolist()
+        weights = attention[0, positions].cpu().tolist()
         
-        return list(zip(positions,weights))
+        return list(zip(positions, weights))
     
     def _get_important_metrics(self,attention, threshold):
         """ extracts metrics with attention > threshold """
