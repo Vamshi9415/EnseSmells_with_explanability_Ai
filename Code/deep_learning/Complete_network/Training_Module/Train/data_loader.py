@@ -2,6 +2,7 @@
 Data loading and preprocessing utilities with Padding for TokenIndexing
 """
 
+from ast import literal_eval
 import pickle
 import numpy as np
 import pandas as pd
@@ -91,8 +92,6 @@ def load_and_prepare_data(data_path: str, test_size: float = 0.2,
     elif data_path.endswith('.csv'):
         df = pd.read_csv(data_path)
         print("Parsing metrics and embeddings...")
-        df['metrics'] = df['metrics'].apply(eval)
-        df['embedding'] = df['embedding'].apply(eval)
     else:
         raise ValueError("Data file must be .csv or .pkl format")
     
@@ -104,6 +103,10 @@ def load_and_prepare_data(data_path: str, test_size: float = 0.2,
     required_cols = ['embedding', 'metrics', 'label']
     if not all(col in df.columns for col in required_cols):
         raise ValueError(f"Missing columns. Found: {df.columns.tolist()}")
+
+    if data_path.endswith('.csv'):
+        for column in ('embedding', 'metrics'):
+            df[column] = df[column].map(literal_eval)
     
     print(f"\nProcessing Data Shapes...")
     
@@ -118,8 +121,14 @@ def load_and_prepare_data(data_path: str, test_size: float = 0.2,
         print("[WARNING] Detected variable length sequences (likely TokenIndexing). Applying Padding...")
         embeddings = pad_sequences(raw_embeddings)
         
-    metrics = np.array(df['metrics'].tolist())
+    metrics = np.asarray(df['metrics'].tolist(), dtype=np.float32)
     labels = df['label'].values
+    if embeddings.ndim != 2 or not embeddings.shape[1] or not np.isfinite(embeddings).all():
+        raise ValueError("Embeddings must be nonempty vectors of finite numbers")
+    if metrics.ndim != 2 or not metrics.shape[1] or not np.isfinite(metrics).all():
+        raise ValueError("Metrics must be nonempty, equally sized vectors of finite numbers")
+    if not np.isin(labels, [0, 1]).all():
+        raise ValueError("Labels must be binary (0 or 1)")
     
     embedding_dim = embeddings.shape[1]
     n_metrics = metrics.shape[1]
@@ -214,8 +223,8 @@ def load_and_prepare_data(data_path: str, test_size: float = 0.2,
 #         df = pd.read_csv(data_path)
 #         # Parse string representations to lists
 #         print("Parsing metrics and embeddings...")
-#         df['metrics'] = df['metrics'].apply(eval)
-#         df['embedding'] = df['embedding'].apply(eval)
+#         df['metrics'] = df['metrics'].map(literal_eval)
+#         df['embedding'] = df['embedding'].map(literal_eval)
 #         print("✓ Loaded and parsed CSV file")
 #     else:
 #         raise ValueError("Data file must be .csv or .pkl format")

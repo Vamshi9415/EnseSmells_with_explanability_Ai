@@ -2,7 +2,7 @@
 
 FuseSmellNet is a PyTorch research implementation for detecting code smells in Java on the MLCQ benchmark. It combines **code embeddings** with **structural software metrics** and learns how much to weight each input for a given prediction. The project evaluates four smells (Long Method, Feature Envy, God Class, and Data Class) using CodeBERT, code2vec, CuBERT, and TokenIndexing.
 
-[Benchmark CSV](Code/deep_learning/Complete_network/Training_Module/final_benchmark_tuned.csv) · [Gate analysis](Code/deep_learning/Complete_network/gate_fusion_reports/COMPREHENSIVE_SUMMARY.md)
+[Verified evaluation](Code/deep_learning/Complete_network/Training_Module/verified_benchmark/heldout_test_metrics.csv) · [Gate analysis](Code/deep_learning/Complete_network/gate_fusion_reports/COMPREHENSIVE_SUMMARY.md)
 
 ## How the model works
 
@@ -12,18 +12,18 @@ FuseSmellNet is a PyTorch research implementation for detecting code smells in J
 
 The [model implementation](Code/deep_learning/Complete_network/Ensemble_module/EnseSmells.py) exposes both attention outputs and the per-sample gate with `return_explanations=True`. A gate near 1 gives the semantic branch more weight, and a gate near 0 gives the structural branch more weight. These values describe the model’s internal weighting. See the [explainability guide](Code/deep_learning/Complete_network/Explainability/README.md) for examples.
 
-## Saved benchmark results
+## Evaluation of saved checkpoints
 
-These are the highest-F1 rows per smell in the checked-in [tuned benchmark CSV](Code/deep_learning/Complete_network/Training_Module/final_benchmark_tuned.csv).
+Each row shows the embedding with the highest mean validation F1 for its smell. The held-out F1 uses the mean predicted probability from the five saved fold checkpoints and the threshold selected on validation data.
 
-| Code smell | Best input representation | Precision | Recall | F1 | MCC |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Long Method | code2vec | 0.7780 | 0.8660 | **0.8196** | 0.7907 |
-| Feature Envy | TokenIndexing | 0.2942 | 0.6110 | **0.3972** | 0.3350 |
-| God Class | CodeBERT | 0.5110 | 0.7300 | **0.6012** | 0.5288 |
-| Data Class | CodeBERT | 0.6060 | 0.7790 | **0.6817** | 0.5935 |
+| Code smell | Embedding selected on validation | Mean validation F1 | Held-out F1 |
+| --- | --- | ---: | ---: |
+| Long Method | code2vec | 0.8038 | 0.6972 |
+| Feature Envy | TokenIndexing | 0.2756 | 0.2353 |
+| God Class | CodeBERT | 0.5179 | 0.4885 |
+| Data Class | TokenIndexing | 0.6340 | 0.5833 |
 
-The training script evaluates thresholds of 0.3, 0.4, and 0.5 on the validation folds and selects the threshold with the highest mean F1 for each configuration. See the [training script](Code/deep_learning/Complete_network/Training_Module/Train/train_all_smells.py) for the split and scoring logic.
+The reevaluation uses the original checkpoints and reconstructed splits. See the [full results](Code/deep_learning/Complete_network/Training_Module/verified_benchmark/metrics.json) and [evaluation notes](RESEARCH_PAPER.md) for the audit and the status of the older summaries.
 
 ## Repository layout
 
@@ -53,11 +53,10 @@ The training suite requires prepared MLCQ inputs containing an embedding vector,
 
 1. Install PyTorch in a Python environment, along with `numpy`, `pandas`, `scikit-learn`, `matplotlib`, and `seaborn`.
 2. Arrange the trusted pickle files by smell, for example `<data-root>/LongMethod/LongMethod_CodeBERT_CLS_metrics.pkl`. The CodeBERT file for Feature Envy is named `FeatureEnvy_CodeBERT_metrics.pkl`.
-3. Set `base_data_dir` and `base_save_root` in [`train_all_smells.py`](Code/deep_learning/Complete_network/Training_Module/Train/train_all_smells.py). Choose a fresh output directory to keep the saved benchmark artifacts intact.
-4. Run the training suite from the repository root.
+3. Run [`train_all_smells.py`](Code/deep_learning/Complete_network/Training_Module/Train/train_all_smells.py) from the repository root with your data directory and a fresh output directory.
 
    ```sh
-   python -B Code/deep_learning/Complete_network/Training_Module/Train/train_all_smells.py
+   python -B Code/deep_learning/Complete_network/Training_Module/Train/train_all_smells.py --data-dir "<prepared-data>" --output-dir "<new-results-dir>"
    ```
 
-The suite uses stratified five-fold validation on the development split and writes per-fold checkpoints and histories, threshold metrics, and an aggregate benchmark CSV. Gate statistics are exported when available in the saved checkpoints.
+The suite reserves 20% of the samples for held-out evaluation. It uses stratified five-fold validation on the other 80% and chooses among probability thresholds of 0.3, 0.4, and 0.5. It saves validation metrics, held-out metrics, fold checkpoints and histories, and gate statistics.

@@ -7,15 +7,14 @@ Features:
 - Detailed Metric Reporting (Precision, Recall, F1, MCC)
 """
 
+import argparse
 import os
 import sys
 import torch
 import torch.nn as nn
 import numpy as np
 import pandas as pd
-from pathlib import Path
 from sklearn.model_selection import StratifiedKFold
-from sklearn.metrics import precision_score, recall_score, f1_score, matthews_corrcoef, roc_auc_score
 from torch.utils.data import DataLoader, SubsetRandomSampler, ConcatDataset
 
 # Add Complete_network directory to sys.path
@@ -25,57 +24,62 @@ if complete_network_dir not in sys.path:
     sys.path.insert(0, complete_network_dir)
 
 from Ensemble_module.EnseSmells import EnseSmells
-from Training_Module.Train.config import TrainingConfig
 from Training_Module.Train.data_loader import load_and_prepare_data
-from Training_Module.Train.trainer import train_model, validate
+from Training_Module.Train.metrics import calculate_metrics
+from Training_Module.Train.trainer import train_model
 from Training_Module.Train.utils import save_json
 
 
-def evaluate_multithreshold(model, loader, device, thresholds=[0.3, 0.4, 0.5]):
-    """
-    Run inference and calculate metrics for multiple thresholds.
-    Returns a dictionary keyed by threshold.
-    """
+THRESHOLDS = (0.3, 0.4, 0.5)
+SMELL_TYPES = ('DataClass', 'FeatureEnvy', 'GodClass', 'LongMethod')
+EMBEDDINGS = ('code2vec', 'CuBERT', 'TokenIndexing', 'CodeBERT')
+
+
+def prepared_data_path(data_dir, smell, embedding):
+    suffix = 'CodeBERT_CLS' if embedding == 'CodeBERT' and smell != 'FeatureEnvy' else embedding
+    return os.path.join(data_dir, smell, f'{smell}_{suffix}_metrics.pkl')
+
+
+def predict_logits(model, loader, device):
+    """Return classifier logits and labels in loader order."""
     model.eval()
-    all_probs = []
+    all_logits = []
     all_labels = []
     
-    # 1. Collect all predictions
     with torch.no_grad():
         for batch in loader:
             embeddings = batch['embedding'].to(device)
             metrics = batch['metrics'].to(device)
-            labels = batch['label'].to(device).unsqueeze(1)
-            
-            probs, _, _ = model(embeddings, metrics)
-            all_probs.extend(probs.cpu().numpy())
-            all_labels.extend(labels.cpu().numpy())
-    
-    all_probs = np.array(all_probs)
-    all_labels = np.array(all_labels)
-    
-    results = {}
-    
-    # 2. Calculate AUC (independent of threshold)
-    try:
-        auc = roc_auc_score(all_labels, all_probs)
-    except ValueError:
-        auc = 0.0
+            logits, _, _ = model(embeddings, metrics)
+            all_logits.extend(logits.cpu().numpy().ravel())
+            all_labels.extend(batch['label'].numpy().ravel())
+    return torch.from_numpy(np.asarray(all_logits)), np.asarray(all_labels)
 
-    # 3. Loop through thresholds
-    for t in thresholds:
-        preds = (all_probs > t).astype(int)
-        
-        results[t] = {
-            'threshold': t,
-            'precision': precision_score(all_labels, preds, zero_division=0),
-            'recall': recall_score(all_labels, preds, zero_division=0),
-            'f1': f1_score(all_labels, preds, zero_division=0),
-            'mcc': matthews_corrcoef(all_labels, preds),
-            'auc': auc
+
+def evaluate_multithreshold(model, loader, device, thresholds=THRESHOLDS):
+    logits, labels = predict_logits(model, loader, device)
+    probabilities = logits.double().sigmoid().numpy()
+    return {
+        threshold: {
+            'threshold': threshold,
+            **calculate_metrics(probabilities, labels, threshold=threshold),
         }
-        
-    return results
+        for threshold in thresholds
+    }
+
+
+def evaluate_holdout(model, checkpoint_paths, loader, device, threshold):
+    test_probabilities = []
+    for checkpoint_path in checkpoint_paths:
+        checkpoint = torch.load(checkpoint_path, map_location=device)
+        model.load_state_dict(checkpoint['model_state_dict'])
+        logits, labels = predict_logits(model, loader, device)
+        test_probabilities.append(logits.double().sigmoid().numpy())
+    return {
+        'threshold': threshold,
+        'n_samples': len(loader.dataset),
+        **calculate_metrics(np.mean(test_probabilities, axis=0), labels, threshold=threshold),
+    }
 
 
 def train_smell_type_kfold(smell_name: str, embedding_type: str, data_path: str, save_dir: str, config_params: dict):
@@ -99,16 +103,12 @@ def train_smell_type_kfold(smell_name: str, embedding_type: str, data_path: str,
     # -------------------------------------------------------
     # 1. LOAD DATA
     # -------------------------------------------------------
-    try:
-        train_ds, val_ds, test_ds, embedding_dim, n_metrics = load_and_prepare_data(
-            data_path, 
-            config_params['test_size'], 
-            config_params['val_size'], 
-            config_params['random_seed']
-        )
-    except Exception as e:
-        print(f"CRITICAL ERROR LOADING DATA: {e}")
-        return None
+    train_ds, val_ds, test_ds, embedding_dim, n_metrics = load_and_prepare_data(
+        data_path,
+        config_params['test_size'],
+        config_params['val_size'],
+        config_params['random_seed'],
+    )
 
     dev_dataset = ConcatDataset([train_ds, val_ds])
     dev_labels = np.concatenate([train_ds.labels, val_ds.labels])
@@ -117,7 +117,9 @@ def train_smell_type_kfold(smell_name: str, embedding_type: str, data_path: str,
     skf = StratifiedKFold(n_splits=k_folds, shuffle=True, random_state=config_params['random_seed'])
     
     # To store metrics for all thresholds across folds
-    fold_metrics_storage = {0.3: [], 0.4: [], 0.5: []}
+    fold_metrics_storage = {threshold: [] for threshold in THRESHOLDS}
+    checkpoint_paths = []
+    gate_stats_list = []
     
     # -------------------------------------------------------
     # 2. START K-FOLD LOOP
@@ -147,7 +149,7 @@ def train_smell_type_kfold(smell_name: str, embedding_type: str, data_path: str,
         # Loss & Optimizer
         criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
         optimizer = torch.optim.Adam(model.parameters(), lr=config_params['lr'], weight_decay=config_params['weight_decay'])
-        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', factor=0.5, patience=5, verbose=False)
+        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', factor=0.5, patience=5)
 
         # Train
         history = train_model(
@@ -161,14 +163,16 @@ def train_smell_type_kfold(smell_name: str, embedding_type: str, data_path: str,
         # -------------------------------------------------------
         # MULTI-THRESHOLD EVALUATION + GATE STATISTICS
         # -------------------------------------------------------
-        checkpoint = torch.load(os.path.join(fold_dir, 'best_model.pth'), map_location=device)
+        checkpoint_path = os.path.join(fold_dir, 'best_model.pth')
+        checkpoint_paths.append(checkpoint_path)
+        checkpoint = torch.load(checkpoint_path, map_location=device)
         model.load_state_dict(checkpoint['model_state_dict'])
         
         # Get gate statistics from checkpoint if available
         fold_gate_stats = checkpoint.get('val_gate_stats', None)
         
         # Run custom eval
-        threshold_results = evaluate_multithreshold(model, val_loader, device, thresholds=[0.3, 0.4, 0.5])
+        threshold_results = evaluate_multithreshold(model, val_loader, device)
         
         # Print Table for this Fold
         print(f"\n{'='*60}")
@@ -184,6 +188,7 @@ def train_smell_type_kfold(smell_name: str, embedding_type: str, data_path: str,
         
         # Print gate statistics if available
         if fold_gate_stats:
+            gate_stats_list.append(fold_gate_stats)
             print(f"\n📊 Gate Statistics (Fold {fold+1}):")
             print(f"  Mean: {fold_gate_stats['mean']:.3f}, Std: {fold_gate_stats['std']:.3f}")
             print(f"  Semantic-dom: {fold_gate_stats['semantic_dominant_pct']:.1f}%, "
@@ -197,7 +202,7 @@ def train_smell_type_kfold(smell_name: str, embedding_type: str, data_path: str,
     
     avg_results_by_threshold = {}
     
-    for t in [0.3, 0.4, 0.5]:
+    for t in THRESHOLDS:
         metrics_list = fold_metrics_storage[t]
         avg_metrics = {
             'threshold': t,
@@ -213,15 +218,9 @@ def train_smell_type_kfold(smell_name: str, embedding_type: str, data_path: str,
     best_t = max(avg_results_by_threshold.keys(), key=lambda k: avg_results_by_threshold[k]['f1'])
     best_metrics = avg_results_by_threshold[best_t]
     
-    # Collect gate statistics from all folds
-    gate_stats_list = []
-    for fold in range(5):
-        fold_dir = os.path.join(save_dir, f'fold_{fold}')
-        checkpoint_path = os.path.join(fold_dir, 'best_model.pth')
-        if os.path.exists(checkpoint_path):
-            checkpoint = torch.load(checkpoint_path, map_location='cpu')
-            if 'val_gate_stats' in checkpoint:
-                gate_stats_list.append(checkpoint['val_gate_stats'])
+    # Score the held-out split after fixing the threshold from validation data.
+    test_loader = DataLoader(test_ds, batch_size=config_params['batch_size'], shuffle=False)
+    test_metrics = evaluate_holdout(model, checkpoint_paths, test_loader, device, best_t)
     
     # Average gate statistics across folds
     avg_gate_stats = None
@@ -236,20 +235,27 @@ def train_smell_type_kfold(smell_name: str, embedding_type: str, data_path: str,
     
     # Save combined results
     save_json(avg_results_by_threshold, os.path.join(save_dir, 'cv_threshold_metrics.json'))
+    save_json(test_metrics, os.path.join(save_dir, 'heldout_test_metrics.json'))
 
-    return avg_results_by_threshold, best_metrics, avg_gate_stats
+    return avg_results_by_threshold, best_metrics, avg_gate_stats, test_metrics
 
 
 def main():
-    # -------------------------------------------------------
-    # CONFIGURATION
-    # -------------------------------------------------------
-    base_data_dir = r"D:\0_final_project\DeepEnsemble\dataset-source\embedding-dataset\combine-Embedding&Metrics"
-    base_save_root = r"D:\0_final_project\Git_branches\EnseSmells_with_explanability_Ai\Code\deep_learning\Complete_network\Training_Module"
+    parser = argparse.ArgumentParser(description="Train and evaluate FuseSmellNet on prepared inputs.")
+    parser.add_argument("--data-dir", required=True, help="Root directory containing one folder per smell")
+    parser.add_argument("--output-dir", required=True, help="Directory for this run's results")
+    parser.add_argument("--epochs", type=int, default=50, help="Maximum epochs per fold (default: 50)")
+    args = parser.parse_args()
+    if args.epochs < 1:
+        parser.error("--epochs must be positive")
+    if not os.path.isdir(args.data_dir):
+        parser.error("--data-dir must be an existing directory")
+    base_data_dir = args.data_dir
+    base_save_root = args.output_dir
     
     config_params = {
         'batch_size': 32,
-        'epochs': 50,
+        'epochs': args.epochs,
         'lr': 0.001,
         'weight_decay': 1e-5,
         'early_stopping': 15,
@@ -258,16 +264,10 @@ def main():
         'random_seed': 42
     }
 
-    smell_types = ['DataClass', 'FeatureEnvy', 'GodClass', 'LongMethod']
-    models = {
-        'code2vec': '_code2vec_metrics.pkl',
-        'CuBERT': '_CuBERT_metrics.pkl',
-        'TokenIndexing': '_TokenIndexing_metrics.pkl',
-        'CodeBERT': '_CodeBERT_metrics.pkl'
-    }
-
     grand_summary = []
+    test_summary = []
     gate_stats_summary = []  # Store gate statistics for all models
+    failed = []
 
     print("\n" + "="*80)
     print("ENSEMBLE TRAINING SUITE - HYPERPARAMETER TUNING (THRESHOLDS)")
@@ -276,28 +276,18 @@ def main():
     # -------------------------------------------------------
     # MAIN TRAINING LOOP
     # -------------------------------------------------------
-    for model_name, suffix in models.items():
-        for smell in smell_types:
-            
-            # File handling logic
-            current_suffix = suffix
-            if model_name == 'CodeBERT':
-                if smell == 'FeatureEnvy':
-                    current_suffix = '_CodeBERT_metrics.pkl'
-                else:
-                    current_suffix = '_CodeBERT_CLS_metrics.pkl'
-            
-            filename = f"{smell}{current_suffix}"
-            data_path = os.path.join(base_data_dir, smell, filename)
+    for model_name in EMBEDDINGS:
+        for smell in SMELL_TYPES:
+            data_path = prepared_data_path(base_data_dir, smell, model_name)
             save_dir = os.path.join(base_save_root, model_name, f"results_{smell.lower()}")
 
             if not os.path.exists(data_path):
                 print(f"\n[SKIP] File not found: {data_path}")
+                failed.append(f"{model_name}/{smell}")
                 continue
 
             try:
-                # Returns (all_threshold_results, best_threshold_metrics, avg_gate_stats)
-                all_res, best_res, gate_stats = train_smell_type_kfold(
+                all_res, best_res, gate_stats, test_res = train_smell_type_kfold(
                     smell_name=smell,
                     embedding_type=model_name,
                     data_path=data_path,
@@ -316,6 +306,17 @@ def main():
                         'AUC': best_res['auc'],
                         'Precision': best_res['precision'],
                         'Recall': best_res['recall']
+                    })
+                    test_summary.append({
+                        'Model': model_name,
+                        'Smell': smell,
+                        'Best_Thr': test_res['threshold'],
+                        'F1': test_res['f1'],
+                        'MCC': test_res['mcc'],
+                        'AUC': test_res['auc'],
+                        'Precision': test_res['precision'],
+                        'Recall': test_res['recall'],
+                        'N_Test': test_res['n_samples'],
                     })
                     
                     # Store gate statistics if available
@@ -337,6 +338,7 @@ def main():
                         print(f"{t:<5.1f} | {m['f1']:.4f}   | {m['mcc']:.4f}")
 
             except Exception as e:
+                failed.append(f"{model_name}/{smell}")
                 print(f"Error training {model_name} on {smell}: {e}")
                 import traceback
                 traceback.print_exc()
@@ -346,7 +348,7 @@ def main():
     # -------------------------------------------------------
     if grand_summary:
         print("\n" + "="*100)
-        print("FINAL BENCHMARK SUMMARY (Best Threshold per Model)")
+        print("CROSS-VALIDATION SUMMARY (Best Probability Threshold per Model)")
         print("="*100)
         
         df = pd.DataFrame(grand_summary)
@@ -360,7 +362,10 @@ def main():
         
         summary_path = os.path.join(base_save_root, 'final_benchmark_tuned.csv')
         df.to_csv(summary_path, index=False)
-        print(f"\nFull benchmark saved to: {summary_path}")
+        print(f"\nCross-validation summary saved to: {summary_path}")
+        test_path = os.path.join(base_save_root, 'heldout_test_metrics.csv')
+        pd.DataFrame(test_summary).to_csv(test_path, index=False)
+        print(f"Held-out evaluation saved to: {test_path}")
     
     # -------------------------------------------------------
     # GATE STATISTICS TABLE
@@ -394,8 +399,13 @@ def main():
         print("\n⚠️  No gate statistics collected (this is normal for first run)")
         print("Gate statistics will be available after training completes.")
 
+    if failed:
+        print(f"\nIncomplete run. Missing or failed configurations: {', '.join(failed)}")
+        return 1
+    return 0
+
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
 # """
 # Train EnseSmells model for ALL Embedding types and ALL Code Smell types
 # using Stratified K-Fold Cross Validation.

@@ -48,7 +48,7 @@ def train_epoch(model: nn.Module, dataloader, criterion, optimizer, device) -> T
         optimizer.step()
         
         total_loss += loss.item()
-        all_predictions.extend(predictions.detach().cpu().numpy())
+        all_predictions.extend(predictions.detach().sigmoid().cpu().numpy())
         all_labels.extend(labels.cpu().numpy())
         all_gates.extend(gates.detach().cpu().numpy())  # Store gate values
     
@@ -102,7 +102,7 @@ def validate(model: nn.Module, dataloader, criterion, device) -> Tuple[float, Di
             loss = criterion(predictions, labels)
             
             total_loss += loss.item()
-            all_predictions.extend(predictions.cpu().numpy())
+            all_predictions.extend(predictions.sigmoid().cpu().numpy())
             all_labels.extend(labels.cpu().numpy())
             all_gates.extend(gates.cpu().numpy())  # Store gate values
     
@@ -145,7 +145,7 @@ def train_model(model: nn.Module, train_loader, val_loader, criterion, optimizer
     Returns:
         Dictionary containing training history including gate statistics
     """
-    best_val_f1 = 0.0
+    best_val_f1 = -1.0
     patience_counter = 0
     history = {
         'train_loss': [], 'train_acc': [], 'train_f1': [], 'train_mcc': [],

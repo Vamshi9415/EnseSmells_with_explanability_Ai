@@ -10,18 +10,19 @@ from sklearn.metrics import (
 from typing import Dict
 
 
-def calculate_metrics(predictions: np.ndarray, labels: np.ndarray) -> Dict[str, float]:
+def calculate_metrics(predictions: np.ndarray, labels: np.ndarray, threshold: float = 0.5) -> Dict[str, float]:
     """
     Calculate evaluation metrics
     
     Args:
         predictions: Model predictions (probabilities)
         labels: True labels
+        threshold: Positive-class probability cutoff
         
     Returns:
         Dictionary containing accuracy, precision, recall, f1, and auc
     """
-    pred_binary = (predictions > 0.5).astype(int)
+    pred_binary = (predictions > threshold).astype(int)
     
     # Compute standard metrics
     accuracy = accuracy_score(labels, pred_binary)
