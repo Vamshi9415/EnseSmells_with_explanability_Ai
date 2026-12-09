@@ -159,10 +159,13 @@ def train_smell_type_kfold(smell_name: str, embedding_type: str, data_path: str,
         save_json(history, os.path.join(fold_dir, 'history.json'))
         
         # -------------------------------------------------------
-        # MULTI-THRESHOLD EVALUATION
+        # MULTI-THRESHOLD EVALUATION + GATE STATISTICS
         # -------------------------------------------------------
         checkpoint = torch.load(os.path.join(fold_dir, 'best_model.pth'), map_location=device)
         model.load_state_dict(checkpoint['model_state_dict'])
+        
+        # Get gate statistics from checkpoint if available
+        fold_gate_stats = checkpoint.get('val_gate_stats', None)
         
         # Run custom eval
         threshold_results = evaluate_multithreshold(model, val_loader, device, thresholds=[0.3, 0.4, 0.5])
@@ -178,6 +181,14 @@ def train_smell_type_kfold(smell_name: str, embedding_type: str, data_path: str,
             print(f"{t:<5.1f} | {m['precision']:.4f}   | {m['recall']:.4f}   | {m['f1']:.4f}   | {m['mcc']:.4f}   | {m['auc']:.4f}")
             fold_metrics_storage[t].append(m)
         print("-" * 60)
+        
+        # Print gate statistics if available
+        if fold_gate_stats:
+            print(f"\n📊 Gate Statistics (Fold {fold+1}):")
+            print(f"  Mean: {fold_gate_stats['mean']:.3f}, Std: {fold_gate_stats['std']:.3f}")
+            print(f"  Semantic-dom: {fold_gate_stats['semantic_dominant_pct']:.1f}%, "
+                  f"Balanced: {fold_gate_stats['balanced_pct']:.1f}%, "
+                  f"Struct-dom: {fold_gate_stats['structural_dominant_pct']:.1f}%")
 
     # -------------------------------------------------------
     # 3. AGGREGATE RESULTS
@@ -202,10 +213,31 @@ def train_smell_type_kfold(smell_name: str, embedding_type: str, data_path: str,
     best_t = max(avg_results_by_threshold.keys(), key=lambda k: avg_results_by_threshold[k]['f1'])
     best_metrics = avg_results_by_threshold[best_t]
     
+    # Collect gate statistics from all folds
+    gate_stats_list = []
+    for fold in range(5):
+        fold_dir = os.path.join(save_dir, f'fold_{fold}')
+        checkpoint_path = os.path.join(fold_dir, 'best_model.pth')
+        if os.path.exists(checkpoint_path):
+            checkpoint = torch.load(checkpoint_path, map_location='cpu')
+            if 'val_gate_stats' in checkpoint:
+                gate_stats_list.append(checkpoint['val_gate_stats'])
+    
+    # Average gate statistics across folds
+    avg_gate_stats = None
+    if gate_stats_list:
+        avg_gate_stats = {
+            'mean': np.mean([g['mean'] for g in gate_stats_list]),
+            'std': np.mean([g['std'] for g in gate_stats_list]),
+            'semantic_dominant_pct': np.mean([g['semantic_dominant_pct'] for g in gate_stats_list]),
+            'structural_dominant_pct': np.mean([g['structural_dominant_pct'] for g in gate_stats_list]),
+            'balanced_pct': np.mean([g['balanced_pct'] for g in gate_stats_list])
+        }
+    
     # Save combined results
     save_json(avg_results_by_threshold, os.path.join(save_dir, 'cv_threshold_metrics.json'))
 
-    return avg_results_by_threshold, best_metrics
+    return avg_results_by_threshold, best_metrics, avg_gate_stats
 
 
 def main():
@@ -235,6 +267,7 @@ def main():
     }
 
     grand_summary = []
+    gate_stats_summary = []  # Store gate statistics for all models
 
     print("\n" + "="*80)
     print("ENSEMBLE TRAINING SUITE - HYPERPARAMETER TUNING (THRESHOLDS)")
@@ -263,8 +296,8 @@ def main():
                 continue
 
             try:
-                # Returns (all_threshold_results, best_threshold_metrics)
-                all_res, best_res = train_smell_type_kfold(
+                # Returns (all_threshold_results, best_threshold_metrics, avg_gate_stats)
+                all_res, best_res, gate_stats = train_smell_type_kfold(
                     smell_name=smell,
                     embedding_type=model_name,
                     data_path=data_path,
@@ -284,6 +317,18 @@ def main():
                         'Precision': best_res['precision'],
                         'Recall': best_res['recall']
                     })
+                    
+                    # Store gate statistics if available
+                    if gate_stats:
+                        gate_stats_summary.append({
+                            'Model': model_name,
+                            'Smell': smell,
+                            'Gate_Mean': gate_stats['mean'],
+                            'Gate_Std': gate_stats['std'],
+                            'Semantic_Dominant_%': gate_stats['semantic_dominant_pct'],
+                            'Balanced_%': gate_stats['balanced_pct'],
+                            'Structural_Dominant_%': gate_stats['structural_dominant_pct']
+                        })
                     
                     # Also print the breakdown for this specific run immediately
                     print(f"\n>>> SUMMARY FOR {model_name} on {smell} <<<")
@@ -316,6 +361,38 @@ def main():
         summary_path = os.path.join(base_save_root, 'final_benchmark_tuned.csv')
         df.to_csv(summary_path, index=False)
         print(f"\nFull benchmark saved to: {summary_path}")
+    
+    # -------------------------------------------------------
+    # GATE STATISTICS TABLE
+    # -------------------------------------------------------
+    if gate_stats_summary:
+        print("\n" + "="*100)
+        print("GATE STATISTICS SUMMARY (Explainability Analysis)")
+        print("="*100)
+        
+        gate_df = pd.DataFrame(gate_stats_summary)
+        gate_df = gate_df.sort_values(by=['Smell', 'Model'])
+        
+        print(gate_df.to_string(index=False, float_format=lambda x: "{:.4f}".format(x)))
+        
+        gate_path = os.path.join(base_save_root, 'gate_statistics.csv')
+        gate_df.to_csv(gate_path, index=False)
+        print(f"\n✅ Gate statistics saved to: {gate_path}")
+        
+        # Quick analysis
+        print("\n" + "="*100)
+        print("GATE ANALYSIS BY SMELL TYPE")
+        print("="*100)
+        for smell in gate_df['Smell'].unique():
+            smell_data = gate_df[gate_df['Smell'] == smell]
+            print(f"\n{smell}:")
+            print(f"  Avg Gate Mean: {smell_data['Gate_Mean'].mean():.3f} (0=structural, 1=semantic)")
+            print(f"  Avg Semantic-dominant: {smell_data['Semantic_Dominant_%'].mean():.1f}%")
+            print(f"  Avg Balanced: {smell_data['Balanced_%'].mean():.1f}%")
+            print(f"  Avg Structural-dominant: {smell_data['Structural_Dominant_%'].mean():.1f}%")
+    else:
+        print("\n⚠️  No gate statistics collected (this is normal for first run)")
+        print("Gate statistics will be available after training completes.")
 
 if __name__ == "__main__":
     main()

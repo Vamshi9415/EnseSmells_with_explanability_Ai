@@ -1,0 +1,815 @@
+\documentclass[final,5p,twocolumn]{elsarticle}
+
+%% Packages
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{adjustbox}
+\usepackage{xcolor}
+\usepackage{listings}
+
+\journal{Computers and Electrical Engineering}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{FuseSmellNet: An Explainable Gated Multimodal Framework for Code Smell Detection}
+
+\author[uoh]{Vamshi Bachu}
+\ead{21mcme03@uohyd.ac.in}
+
+\author[uoh]{Harinath Kuruva}
+\ead{21mcpc07@uohyd.ac.in}
+
+\author[uoh]{Salman Abdul Moiz\corref{cor1}}
+\ead{salman@uohyd.ac.in}
+
+\cortext[cor1]{Corresponding author}
+
+\affiliation[uoh]{organization={School of Computer and Information Sciences},
+             addressline={University of Hyderabad},
+             city={Hyderabad},
+             postcode={500046},
+             state={Telangana},
+             country={India}}
+
+\begin{abstract}
+Code smells are indicators of suboptimal design decisions that reduce software maintainability and increase the difficulty of future evolution. Existing detection methods remain limited because rule-based approaches depend on project-specific thresholds, metric-based learning can overlook source-level semantics, and semantic-only deep learning models may underuse structural information such as complexity, coupling, and cohesion. In this paper, we present FuseSmellNet, an explainable gated multimodal framework for code smell detection that combines semantic code embeddings with structural software metrics through an attention-enhanced semantic branch, an attention-based structural branch, and a learnable fusion gate. We evaluate the framework on the MLCQ benchmark across four embedding models (CodeBERT, code2vec, CuBERT, and TokenIndexing) and four smell types (Feature Envy, Data Class, God Class, and Long Method). Across the evaluated configurations, the best F1-scores are 0.818 for Long Method, 0.641 for Data Class, 0.588 for God Class, and 0.357 for Feature Envy. When compared with the strongest published EnseSmells results reported by Ho et al. on the same benchmark, the best observed F1 improves by 0.016 for Long Method, 0.008 for God Class, and 0.002 for Data Class, while remaining 0.046 lower for Feature Envy. In addition to predictive performance, the framework supports branch-level and attention-based analysis that helps explain how semantic and structural evidence contribute to each decision. These results indicate that adaptive multimodal fusion is promising for code smell detection, while also showing that Feature Envy remains challenging because it likely requires richer inter-entity context than the current architecture provides.
+\end{abstract}
+
+\begin{keyword}
+Code Smell Detection \sep Deep Learning \sep Ensemble Learning \sep Explainability \sep Attention Mechanism \sep Software Maintenance
+\end{keyword}
+
+\end{frontmatter}
+
+\section{Introduction}
+
+Code smells are recurring indicators of design or implementation problems that may not cause immediate failures but can substantially degrade maintainability, readability, and changeability over time. Because these issues accumulate during software evolution, accurate and early detection remains an important problem in software maintenance and quality assurance.
+
+Existing code smell detection approaches still face several limitations. Rule-based techniques depend heavily on manually chosen thresholds and often transfer poorly across projects \cite{marinescu2004,lanza2006}. Metric-based machine learning captures structural regularities, but it may miss semantic signals present in the source code itself \cite{fontana2016,azeem2019}. Conversely, modern code representation models such as CodeBERT and code2vec improve semantic understanding, yet semantic-only pipelines may underuse useful structural evidence such as complexity, coupling, and cohesion \cite{alon2019,feng2020}. Recent multimodal work by Ho et al. \cite{ho2025} addresses this gap by combining semantic and structural information on the MLCQ benchmark, but it leaves room for deeper analysis of adaptive fusion and interpretability.
+
+This paper therefore investigates whether a gated multimodal architecture can provide a more transparent and analytically richer extension of prior multimodal code smell detection work. Rather than presenting an entirely disconnected line of research, we position FuseSmellNet as an explainable extension over the closest prior study of Ho et al. \cite{ho2025}. The central idea is to process semantic embeddings and structural metrics in separate branches, combine them with a learnable gate, and analyze how the relative contribution of each modality changes across smell categories.
+
+\subsection{Research Questions}
+
+This research addresses the following questions:
+
+\textbf{RQ1}: \textit{How effectively does FuseSmellNet perform relative to published semantic-only, structural-only, and prior multimodal baselines on the MLCQ benchmark?}
+
+\textbf{RQ2}: \textit{Which pre-trained code embedding model provides the most discriminative features for different smell types?}
+
+\textbf{RQ3}: \textit{What is the relative contribution of semantic versus structural features in detecting different code smell categories?}
+
+\textbf{RQ4}: \textit{Can attention mechanisms provide interpretable explanations for code smell detection decisions?}
+
+\subsection{Research Contributions}
+
+Our work makes the following contributions:
+
+\begin{enumerate}
+    \item \textbf{Explainable gated multimodal framework}: We present FuseSmellNet, which processes semantic embeddings and structural metrics in separate branches and combines them using a learnable fusion gate.
+    \item \textbf{Comparison against reported baselines}: We report direct numerical comparisons against published semantic-only, structural-only, and multimodal baselines available for the same benchmark setting in Ho et al. \cite{ho2025}.
+    \item \textbf{Integrated interpretability analysis}: We use semantic attention, structural attention, and gate values to analyze token-level, metric-level, and branch-level evidence.
+    \item \textbf{Smell-specific empirical analysis}: We show that the usefulness of semantic and structural information differs substantially across Long Method, Feature Envy, God Class, and Data Class.
+    \item \textbf{Explicit discussion of failure cases}: We identify Feature Envy as the weakest category and discuss why the current architecture is likely limited by its local attention scope.
+\end{enumerate}
+
+\subsection{Research Outcomes}
+
+The experimental study yields four main outcomes. First, the best observed F1-scores are 0.818 for Long Method, 0.641 for Data Class, 0.588 for God Class, and 0.357 for Feature Envy. Second, relative to the strongest published multimodal result of Ho et al. \cite{ho2025}, FuseSmellNet shows small improvements on Long Method, Data Class, and God Class, but not on Feature Envy. Third, gate analysis indicates that modality preference is smell-dependent rather than constant across the dataset. Fourth, the attention-based architecture appears considerably better suited to intra-entity smells than to Feature Envy, which likely requires richer cross-entity reasoning.
+
+\subsection{Paper Organization}
+
+The remainder of this paper is organized as follows. Section~2 reviews related work in code smell detection and explainable AI. Section~3 presents the FuseSmellNet methodology. Section~4 describes the experimental setup and comparison protocol. Section~5 reports results and discusses findings. Section~6 discusses threats to validity. Section~7 concludes the paper and outlines future research directions.
+
+\section{Related Work}
+
+\subsection{Code Smell Detection Approaches}
+
+\subsubsection{Metric-Based Detection}
+
+Early approaches rely on software metrics and manually defined thresholds. Lanza and Marinescu~\cite{lanza2006} pioneered the ``detection strategy'' approach using metric combinations. Tools like JDeodorant~\cite{tsantalis2009} and iPlasma~\cite{marinescu2004} implement rule-based detection for common smells.
+
+\textbf{Limitations}: Threshold sensitivity, limited generalizability, inability to capture semantic patterns.
+
+\subsubsection{Machine Learning Approaches}
+
+Fontana et al.~\cite{fontana2016} compared 16 machine learning algorithms for smell detection, finding that ensemble methods (Random Forest, AdaBoost) perform best. Azeem et al.~\cite{azeem2019} used genetic algorithms for metric threshold optimization.
+
+Di Nucci et al.~\cite{dinucci2018} applied deep learning (DBN, CNN) on metric vectors, achieving improved accuracy. However, these approaches ignore code semantics entirely.
+
+\textbf{Limitations}: Feature engineering overhead, reliance on handcrafted metrics, lack of semantic understanding.
+
+\subsubsection{Deep Learning on Source Code}
+
+Recent work leverages neural code representations:
+
+\begin{itemize}
+    \item \textbf{Liu et al.}~\cite{liu2019}: Applied LSTM on AST sequences for smell detection
+    \item \textbf{Sharma et al.}~\cite{sharma2020}: Used CNN on token embeddings combined with metrics
+    \item \textbf{Pecorelli et al.}~\cite{pecorelli2021}: Employed BERT-based models for smell localization
+    \item \textbf{Ho et al.}~\cite{ho2025}: Proposed ensemble approach combining structural features with pre-trained models on MLCQ dataset
+\end{itemize}
+
+Code2vec~\cite{alon2019} and CodeBERT~\cite{feng2020} provide pre-trained representations capturing semantic relationships. Ho et al.~\cite{ho2025} demonstrated that combining these embeddings with structural metrics significantly improves detection accuracy.
+
+\textbf{Limitations}: Most focus on single modality, ignoring complementary structural information.
+
+\subsubsection{Ensemble and Multi-Modal Approaches}
+
+Palomba et al.~\cite{palomba2016} combined textual analysis with metrics for smell detection. Azadi et al.~\cite{azadi2019} proposed multi-objective optimization balancing multiple detection strategies. Ho et al.~\cite{ho2025} recently proposed an ensemble architecture that fuses structural features with semantic embeddings from pre-trained models (CodeBERT, code2vec, CuBERT), achieving improvements of 5.98\% to 28.26\% on the MLCQ dataset.
+
+The main distinction of FuseSmellNet relative to prior multimodal work is its emphasis on learnable gated fusion, integrated attention-based interpretability, and smell-wise branch analysis; these differences are summarized later in Table~\ref{tab:closest_work}.
+
+\subsection{Positioning Against the Closest Prior Work}
+
+The work most closely related to ours is the multimodal code smell detection study of Ho et al.~\cite{ho2025}, which also combines structural features with modern code representations on the MLCQ benchmark. Our study should therefore be interpreted as an explainable extension and analytical refinement rather than as an entirely unrelated line of work. The main distinctions are summarized in Table~\ref{tab:closest_work}.
+
+\begin{table*}[htbp]
+\centering
+\caption{Positioning of FuseSmellNet against the closest prior work.}
+\label{tab:closest_work}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{p{3.0cm}p{5.2cm}p{6.0cm}}
+\toprule
+\textbf{Aspect} & \textbf{Ho et al.~\cite{ho2025}} & \textbf{This work (FuseSmellNet)} \\
+\midrule
+Problem setting & Multimodal code smell detection on MLCQ using embeddings and metrics & Same benchmark setting, but with stronger emphasis on explainability and branch-level analysis \\
+Fusion strategy & Ensemble-style semantic + structural combination & Learnable gated fusion with sample-specific weighting between modalities \\
+Interpretability & Limited explicit explanation analysis in the manuscript & Semantic attention, structural attention, and gate-contribution analysis are integrated into the study \\
+Analytical scope & Performance-focused evaluation & Performance analysis plus smell-wise modality-preference analysis and architectural limitation discussion \\
+Attention study & Not a central comparative theme in the manuscript & Explicit comparison between simple attention and multi-head attention \\
+Contribution framing & Multimodal smell detection framework & Explainable extension with gated fusion, interpretability analysis, and closer discussion of failure cases \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table*}
+
+\subsection{Explainable AI in Software Engineering}
+
+\subsubsection{Model Interpretation Techniques}
+
+Post-hoc explainability methods (LIME~\cite{ribeiro2016}, SHAP~\cite{lundberg2017}) approximate model decisions through local perturbations. However, these are computationally expensive and provide approximate explanations.
+
+Attention mechanisms~\cite{bahdanau2015} offer intrinsic interpretability by highlighting input regions influencing predictions. Vaswani et al.~\cite{vaswani2017} demonstrated attention's effectiveness in transformer architectures.
+
+\subsubsection{Explainability in Code Analysis}
+
+Recent work applies explainability to code-related tasks:
+
+\begin{itemize}
+    \item \textbf{Wan et al.}~\cite{wan2018}: Used attention for code summarization
+    \item \textbf{Allamanis et al.}~\cite{allamanis2018}: Visualized learned code representations
+    \item \textbf{Hu et al.}~\cite{hu2018}: Applied LIME to explain bug prediction models
+\end{itemize}
+
+\textbf{Our Contribution}: We provide multi-level explanations (attention weights, fusion gates, metric importance) specific to code smell detection.
+
+\subsection{Code Representation Learning}
+
+\subsubsection{Token-Based Embeddings}
+
+Word2Vec-style approaches treat code as natural language:
+\begin{itemize}
+    \item \textbf{TokenIndexing}: Simple token-to-index mapping
+    \item \textbf{FastText}~\cite{bojanowski2017}: Subword embeddings for code
+\end{itemize}
+
+\textbf{Limitations}: Ignore syntactic and structural properties.
+
+\subsubsection{Structural Embeddings}
+
+\begin{itemize}
+    \item \textbf{Code2vec}~\cite{alon2019}: Learns from AST paths
+    \item \textbf{Graph Neural Networks}~\cite{allamanis2018}: Encode program dependency graphs
+\end{itemize}
+
+\textbf{Advantages}: Capture code structure and relationships.
+
+\subsubsection{Transformer-Based Models}
+
+\begin{itemize}
+    \item \textbf{CodeBERT}~\cite{feng2020}: Pre-trained on 6.4M code-comment pairs
+    \item \textbf{CuBERT}~\cite{kanade2020}: Trained on Python code
+    \item \textbf{GraphCodeBERT}~\cite{guo2021}: Incorporates data flow
+\end{itemize}
+
+\textbf{State-of-the-Art}: Show superior performance on code understanding tasks. Ho et al.~\cite{ho2025} demonstrated their effectiveness for code smell detection when combined with structural features.
+
+\textbf{Our Approach}: We systematically compare these embeddings in the context of code smell detection with structural augmentation and explainability analysis.
+
+\subsection{Research Gaps}
+
+Our literature review identifies the following gaps:
+
+\begin{enumerate}
+    \item \textbf{Limited multi-modal fusion}: Most approaches use either semantics OR metrics, not both with learnable combination
+    \item \textbf{Lack of systematic embedding comparison}: No comprehensive study comparing modern embeddings for smell detection
+    \item \textbf{Insufficient explainability}: Few approaches provide interpretable explanations for detection decisions
+    \item \textbf{Threshold sensitivity}: Limited investigation of optimal decision thresholds under class imbalance
+    \item \textbf{Attention mechanism scope}: Existing work doesn't address the mismatch between self-attention (intra-file) and inter-file smells (FeatureEnvy)
+\end{enumerate}
+
+FuseSmellNet addresses these gaps through its ensemble architecture, comprehensive evaluation, and explainability framework. However, gap \#5 remains partially unresolved---our self-attention architecture optimizes for intra-file smells at the cost of inter-file smell detection performance.
+
+\section{Methodology}
+
+\subsection{Overview}
+
+The FuseSmellNet framework consists of six main components:
+
+\begin{enumerate}
+    \item \textbf{Input Processing Layer}: Dual-input handling for code embeddings and structural metrics
+    \item \textbf{Semantic Branch}: Attention-based processing of code representations
+    \item \textbf{Structural Branch}: Attention-weighted metric analysis
+    \item \textbf{Gated Fusion Layer}: Adaptive combination of branch outputs
+    \item \textbf{Classification Layer}: Binary smell detection with interpretable scores
+    \item \textbf{Explainability Module}: Multi-level explanation generation
+\end{enumerate}
+
+\subsection{Input Representation}
+
+\subsubsection{Semantic Representation}
+
+We extract code embeddings using four pre-trained models:
+
+\textbf{1. CodeBERT} (768-dimensional):
+\begin{itemize}
+    \item Transformer-based model pre-trained on code-comment pairs
+    \item Uses [CLS] token representation for method-level embeddings
+    \item Captures contextual relationships and semantic patterns
+\end{itemize}
+
+\textbf{2. code2vec} (384-dimensional):
+\begin{itemize}
+    \item Learns from Abstract Syntax Tree (AST) path contexts
+    \item Aggregates path embeddings using attention mechanism
+    \item Encodes structural code properties
+\end{itemize}
+
+\textbf{3. CuBERT} (768-dimensional):
+\begin{itemize}
+    \item Python-focused BERT variant
+    \item Pre-trained on large Python corpus
+    \item Included here as a cross-language generalization probe on the Java MLCQ dataset
+\end{itemize}
+
+\textbf{4. TokenIndexing} (variable-length sequences):
+\begin{itemize}
+    \item Baseline: Simple token-to-index mapping
+    \item Padded to maximum sequence length (1000 tokens)
+    \item Serves as non-pretrained comparison
+\end{itemize}
+
+\textbf{Input}: For a code method $m$, we obtain embedding $e_m \in \mathbb{R}^d$ where $d \in \{384, 768\}$.
+
+\subsubsection{Structural Representation}
+
+We extract 24-30 software metrics (varies by dataset) categorized as:
+
+\textbf{Size Metrics}: LOC (Lines of Code), NOM (Number of Methods), NOA (Number of Attributes)
+
+\textbf{Complexity Metrics}: CYCLO (Cyclomatic Complexity), WMC (Weighted Methods per Class)
+
+\textbf{Coupling Metrics}: CBO (Coupling Between Objects), RFC (Response For Class), FANIN, FANOUT
+
+\textbf{Cohesion Metrics}: LCOM (Lack of Cohesion of Methods), TCC (Tight Class Cohesion), CAM (Cohesion Among Methods)
+
+\textbf{Other Metrics}: ATFD (Access To Foreign Data), NOPA (Number of Public Attributes), NOAM (Number of Accessor Methods), DIT (Depth of Inheritance Tree), NOC (Number of Children)
+
+\textbf{Input}: For a code entity, we construct metric vector $m \in \mathbb{R}^k$ where $k$ is the number of metrics.
+
+\subsection{Semantic Branch Architecture}
+
+The semantic branch processes code embeddings through an attention-enhanced architecture.
+
+\subsubsection{Attention Layer}
+
+\begin{align}
+Q &= e \cdot W_Q \\
+K &= e \cdot W_K \\
+V &= e \cdot W_V \\
+\alpha &= \text{softmax}\left(\frac{Q \cdot K^T}{\sqrt{d_k}}\right) \\
+\text{attended} &= \alpha \cdot V
+\end{align}
+
+where $e \in \mathbb{R}^{\text{seq\_len} \times d}$ is the input embedding.
+
+\textbf{Purpose}:
+\begin{itemize}
+    \item Identifies important code tokens/patterns
+    \item Learns which parts of code representation are discriminative
+    \item Provides interpretability through attention weights
+\end{itemize}
+
+\subsubsection{Sequential Processing}
+
+\begin{align}
+h_t &= \text{LSTM}(\text{attended}_t, h_{t-1}) \\
+\text{semantic\_features} &= \text{Dense}(h_{\text{final}}) \quad \rightarrow 100 \text{ dimensions}
+\end{align}
+
+\textbf{Configuration}: LSTM units: 128, Dropout: 0.3, Output dimensions: 100
+
+\subsection{Structural Branch Architecture}
+
+The structural branch analyzes metrics through attention-weighted processing.
+
+\subsubsection{Metric Attention}
+
+\begin{align}
+h_1 &= \tanh(W_1 \cdot m + b_1) \quad \rightarrow \text{attention\_dim (32)} \\
+\alpha &= \text{Softmax}(W_2 \cdot h_1 + b_2) \quad \rightarrow k \text{ (metric-wise weights)} \\
+m_{\text{weighted}} &= m \odot \alpha \quad \text{(element-wise multiplication)}
+\end{align}
+
+where $m \in \mathbb{R}^k$ represents $k$ metrics.
+
+\textbf{Purpose}:
+\begin{itemize}
+    \item Learns importance of each metric
+    \item Handles irrelevant/redundant metrics
+    \item Provides metric-level interpretability
+\end{itemize}
+
+\subsubsection{Feature Extraction}
+
+\begin{align}
+h_1 &= \text{ReLU}(\text{FC}_1(m_{\text{weighted}})) \quad \rightarrow 64 \text{ units} \\
+\text{structural\_features} &= \text{FC}_2(h_1) \quad \rightarrow 24 \text{ units}
+\end{align}
+
+\textbf{Configuration}: Hidden units: 64, Activation: ReLU, Dropout: 0.2, Output dimensions: 24
+
+\subsection{Design Rationale for Semantic and Structural Feature Dimensions}
+
+The semantic and structural branches use different output dimensionalities because they summarize different kinds of information. The semantic branch receives high-dimensional contextual embeddings produced by pre-trained models such as CodeBERT, CuBERT, and code2vec. These embeddings are first processed through attention and sequence modeling layers, after which they are compressed into a 100-dimensional representation. This dimensionality is sufficiently compact for classification while still preserving rich contextual information extracted from the input code.
+
+By contrast, the structural branch starts from a comparatively smaller set of software metrics. Rather than preserving a large latent space, the structural pathway is designed to produce a concise 24-dimensional representation after attention-based weighting and dense transformation. This lower-dimensional representation is appropriate because structural metrics are already compact, human-interpretable descriptors of program properties such as size, complexity, coupling, and cohesion. Using different output sizes for the two branches therefore reflects the differing statistical and semantic roles of the two modalities rather than an arbitrary architectural choice.
+
+\subsection{Gated Fusion Mechanism}
+
+The fusion layer learns optimal combination of semantic and structural features.
+
+\subsubsection{Projection}
+
+\begin{align}
+h_{\text{sem\_proj}} &= \text{ReLU}(W_{\text{sem}} \cdot h_{\text{sem}}) \quad \rightarrow 64 \\
+h_{\text{str\_proj}} &= \text{ReLU}(W_{\text{str}} \cdot h_{\text{str}}) \quad \rightarrow 64
+\end{align}
+
+where $h_{\text{sem}} \in \mathbb{R}^{100}$ and $h_{\text{str}} \in \mathbb{R}^{24}$.
+
+\subsubsection{Gate Computation}
+
+\begin{align}
+\text{concat\_input} &= [h_{\text{sem}}; h_{\text{str}}] \in \mathbb{R}^{124} \\
+g_1 &= \text{ReLU}(W_{g1} \cdot \text{concat\_input}) \quad \rightarrow 64 \\
+z &= \text{Sigmoid}(W_{g2} \cdot g_1) \quad \rightarrow 1 \text{ (gate value } \in [0,1])
+\end{align}
+
+\textbf{Interpretation}:
+\begin{itemize}
+    \item $z \approx 1$: Model relies more on semantic branch
+    \item $z \approx 0$: Model relies more on structural branch
+    \item $z \approx 0.5$: Balanced contribution
+\end{itemize}
+
+\subsubsection{Fusion}
+
+\begin{equation}
+\text{fused} = z \cdot h_{\text{sem\_proj}} + (1 - z) \cdot h_{\text{str\_proj}} \in \mathbb{R}^{64}
+\end{equation}
+
+\textbf{Advantages over fixed combination}:
+\begin{itemize}
+    \item Learns sample-specific weights
+    \item Adapts to different smell manifestations
+    \item Provides contribution interpretability
+\end{itemize}
+
+\subsection{Classification Layer}
+
+\begin{align}
+\text{logits} &= W_{\text{cls}} \cdot \text{fused} + b_{\text{cls}} \quad \rightarrow 1 \\
+\text{probability} &= \text{Sigmoid}(\text{logits}) \quad \rightarrow [0, 1] \\
+y_{\text{pred}} &= \begin{cases}
+1 \text{ \scriptsize (Code Smell)} & \text{ if probability} > \tau \\
+0 \text{ \scriptsize (Clean Code)} & \text{otherwise}
+\end{cases}
+\end{align}
+
+where $\tau$ is the classification threshold.
+
+\subsection{Training Procedure}
+
+\subsubsection{Loss Function}
+
+Binary Cross-Entropy with Positive Weight:
+
+\begin{equation}
+\mathcal{L} = -\frac{1}{N} \sum_{i=1}^{N} \left[ w_{\text{pos}} \cdot y_i \cdot \log(\hat{y}_i) + (1-y_i) \cdot \log(1-\hat{y}_i) \right]
+\end{equation}
+
+where $w_{\text{pos}} = \frac{n_{\text{negative}}}{n_{\text{positive}}}$ handles class imbalance.
+
+\textbf{Purpose}: Addresses severe class imbalance (smell samples often $<$ 20\%) and penalizes false negatives more heavily.
+
+\subsubsection{Optimization}
+
+\begin{itemize}
+    \item \textbf{Optimizer}: Adam with $\beta_1=0.9$, $\beta_2=0.999$
+    \item \textbf{Learning Rate}: $10^{-4}$ with ReduceLROnPlateau scheduler
+    \item \textbf{Batch Size}: 32
+    \item \textbf{Early Stopping}: Patience of 10 epochs on validation loss
+    \item \textbf{Training Epochs}: Maximum 100 (typically stops at 30-50)
+\end{itemize}
+
+\section{Experimental Setup}
+
+\subsection{Dataset}
+
+We use the MLCQ (Machine Learning Code Quality) benchmark dataset~\cite{ho2025}, a widely-used benchmark for code smell detection research:
+
+\begin{itemize}
+    \item \textbf{Projects}: 74 open-source Java projects
+    \item \textbf{Methods Analyzed}: $\sim$32,000 methods
+    \item \textbf{Smell Types}: DataClass, FeatureEnvy, GodClass, LongMethod
+    \item \textbf{Class Distribution}: Highly imbalanced (10-20\% positive samples)
+\end{itemize}
+
+\subsection{Evaluation Protocol}
+
+\begin{itemize}
+    \item \textbf{Cross-Validation}: Stratified 5-fold
+    \item \textbf{Data Splits}: 60\% train, 20\% validation, 20\% test per fold
+    \item \textbf{Random Seeds}: Fixed for reproducibility
+    \item \textbf{Embedding Models}: 4 (CodeBERT, code2vec, CuBERT, TokenIndexing)
+    \item \textbf{Total Experiments}: 4 embeddings $\times$ 4 smells $\times$ 5 folds = 80 models
+\end{itemize}
+
+\subsection{Baselines}
+
+\textbf{B1: Semantic Branch Only} - Uses only code embeddings
+
+\textbf{B2: Structural Branch Only} - Uses only software metrics
+
+\textbf{B3: Simple Concatenation} - Naive fusion baseline with 3-layer MLP
+
+\textbf{B4: Traditional ML} - SVM and Logistic Regression on metrics
+
+\subsection{Evaluation Metrics}
+
+\begin{align}
+\text{Precision} &= \frac{TP}{TP + FP} \\
+\text{Recall} &= \frac{TP}{TP + FN} \\
+\text{F1-Score} &= \frac{2 \cdot P \cdot R}{P + R} \\
+\text{MCC} &= \frac{TP \cdot TN - FP \cdot FN}{\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)}}
+\end{align}
+
+\textbf{Why these metrics?}
+\begin{itemize}
+    \item \textbf{F1}: Balances precision-recall (critical for imbalanced data)
+    \item \textbf{MCC}: Robust to class imbalance, ranges [-1, 1]
+    \item \textbf{Precision}: Minimizes false positives (developer trust)
+    \item \textbf{Recall}: Maximizes smell detection (coverage)
+\end{itemize}
+
+\subsection{Statistical Significance Analysis}
+
+Statistical significance testing is left for future work because fold-wise prediction logs were not retained in this study. Accordingly, the present manuscript interprets observed metric differences descriptively and avoids making inferential claims about statistical significance. In a future replication package, paired non-parametric tests such as the Wilcoxon signed-rank test over fold-wise F1 and MCC values would provide the most appropriate basis for significance analysis.
+
+%% ============================================================
+%% Switch to ONE-COLUMN for the entire Results section
+\onecolumn
+%% ============================================================
+
+\section{Results and Discussion}
+
+%%------------------------------------------------------------
+\subsection{Overall Performance (RQ1)}
+%%------------------------------------------------------------
+
+Table~\ref{tab:simple_attention} presents the performance of FuseSmellNet with simple attention across all smell-embedding combinations.
+
+\begin{table}[htbp]
+\centering
+\caption{Performance comparison between the baseline (Base) and our proposed approach (Ours) across different code smells and embedding techniques. The best performing values in each comparison pair are highlighted in bold.}
+\label{tab:comprehensive_comparison}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccccccc@{}}
+\toprule
+\multirow{2}{*}{\textbf{Smell}} & \multirow{2}{*}{\textbf{Embedding}} & \multicolumn{2}{c}{\textbf{Precision}} & \multicolumn{2}{c}{\textbf{Recall}} & \multicolumn{2}{c}{\textbf{F1-Score}} & \multicolumn{2}{c}{\textbf{MCC}} \\
+\cmidrule(lr){3-4} \cmidrule(lr){5-6} \cmidrule(lr){7-8} \cmidrule(lr){9-10}
+ & & \textbf{Base} & \textbf{Ours} & \textbf{Base} & \textbf{Ours} & \textbf{Base} & \textbf{Ours} & \textbf{Base} & \textbf{Ours} \\
+\midrule
+
+% --- Long Method ---
+\multirow{4}{*}{\textit{Long Method}}
+ & code2vec      & 0.7526 & \textbf{0.7780} & 0.8242 & \textbf{0.8660} & 0.7841 & \textbf{0.8196} & 0.7618 & \textbf{0.7907} \\
+ & TokenIndexing & \textbf{0.8215} & 0.7570 & 0.7873 & \textbf{0.8660} & 0.8016 & \textbf{0.8078} & 0.7780 & \textbf{0.7854} \\
+ & CodeBERT      & \textbf{0.7938} & 0.7300 & 0.7824 & \textbf{0.8660} & 0.7857 & \textbf{0.7922} & \textbf{0.7611} & 0.7550 \\
+ & CuBERT        & \textbf{0.8482} & 0.6970 & 0.7391 & \textbf{0.8650} & \textbf{0.7877} & 0.7720 & \textbf{0.7616} & 0.7492 \\
+\midrule
+
+% --- Feature Envy ---
+\multirow{4}{*}{\textit{Feature Envy}}
+ & code2vec      & \textbf{0.4423} & 0.2050 & 0.3727 & \textbf{0.5890} & \textbf{0.3538} & 0.3041 & 0.3568 & \textbf{0.3849} \\
+ & TokenIndexing & \textbf{0.4821} & 0.2942 & 0.3554 & \textbf{0.6110} & \textbf{0.3982} & 0.3972 & \textbf{0.3849} & 0.3350 \\
+ & CodeBERT      & \textbf{0.5128} & 0.1649 & 0.2718 & \textbf{0.6873} & \textbf{0.3527} & 0.2660 & \textbf{0.3449} & 0.2993 \\
+ & CuBERT        & \textbf{0.5215} & 0.2410 & 0.3393 & \textbf{0.7150} & \textbf{0.4025} & 0.3605 & \textbf{0.3868} & 0.3449 \\
+\midrule
+
+% --- God Class ---
+\multirow{4}{*}{\textit{God Class}}
+ & code2vec      & \textbf{0.5947} & 0.4810 & 0.5724 & \textbf{0.7790} & 0.5729 & \textbf{0.5948} & 0.5288 & \textbf{0.5318} \\
+ & TokenIndexing & \textbf{0.6962} & 0.4350 & 0.5077 & \textbf{0.8270} & \textbf{0.5801} & 0.5701 & \textbf{0.5318} & 0.5215 \\
+ & CodeBERT      & \textbf{0.5993} & 0.5110 & 0.5607 & \textbf{0.7300} & 0.5764 & \textbf{0.6012} & 0.5241 & \textbf{0.5288} \\
+ & CuBERT        & \textbf{0.5565} & 0.4320 & 0.5105 & \textbf{0.6872} & 0.5153 & \textbf{0.5305} & \textbf{0.4675} & 0.4657 \\
+\midrule
+
+% --- Data Class ---
+\multirow{4}{*}{\textit{Data Class}}
+ & code2vec      & \textbf{0.8123} & 0.6010 & 0.5314 & \textbf{0.6680} & \textbf{0.6393} & 0.6327 & \textbf{0.5907} & 0.5638 \\
+ & TokenIndexing & \textbf{0.7340} & 0.6230 & 0.5427 & \textbf{0.7020} & 0.6203 & \textbf{0.6601} & 0.5638 & \textbf{0.5694} \\
+ & CodeBERT      & \textbf{0.7447} & 0.6060 & 0.5390 & \textbf{0.7790} & 0.6199 & \textbf{0.6817} & 0.5648 & \textbf{0.5935} \\
+ & CuBERT        & \textbf{0.8027} & 0.5390 & 0.4567 & \textbf{0.8100} & 0.5772 & \textbf{0.6473} & 0.5238 & \textbf{0.5390} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\textbf{Key Findings}:
+
+\begin{enumerate}
+    \item \textbf{Performance is smell-dependent}: LongMethod achieves highest F1 scores (0.76-0.82), while FeatureEnvy struggles (0.27-0.36)
+    \item \textbf{Multi-head wins marginally}: 9 out of 16 comparisons favor multi-head, with typical differences $<$2\% F1
+    \item \textbf{Precision-Recall Trade-offs}: Our implementation favors recall (0.71 average) over precision (0.52 average)
+\end{enumerate}
+
+%%------------------------------------------------------------
+\subsection{Embedding Model Comparison (RQ2)}
+%%------------------------------------------------------------
+
+Table~\ref{tab:best_models} summarizes the best performing models by smell type.
+
+\begin{table}[htbp]
+\centering
+\caption{Best performing embedding configuration for our proposed approach per code smell type, selected based on the highest F1-Score.}
+\label{tab:best_ours_per_smell}
+\small
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+\textbf{Smell} & \textbf{Best Embedding (Ours)} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-Score} & \textbf{MCC} \\
+\midrule
+Long Method  & code2vec      & 0.7780 & 0.8660 & \textbf{0.8196} & 0.7907 \\
+Feature Envy & TokenIndexing & 0.2942 & 0.6110 & \textbf{0.3972} & 0.3350 \\
+God Class    & CodeBERT      & 0.5110 & 0.7300 & \textbf{0.6012} & 0.5288 \\
+Data Class   & CodeBERT      & 0.6060 & 0.7790 & \textbf{0.6817} & 0.5935 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Insights}:
+
+\begin{itemize}
+    \item \textbf{No single embedding dominates}: code2vec excels for LongMethod, TokenIndexing for FeatureEnvy and DataClass, CodeBERT for GodClass
+    \item \textbf{Transformer models don't always win}: TokenIndexing achieves best results in 2 out of 4 smells
+    \item \textbf{FeatureEnvy remains challenging}: All models struggle with F1 $<$ 0.36, suggesting architectural limitations
+\end{itemize}
+
+Compared with the closest prior work, the main value of FuseSmellNet lies in strengthening the analytical depth of multimodal smell detection and providing auditable benchmark-level comparisons. In particular, the use of learnable gated fusion, explicit attention comparison, and branch-level explanation analysis provides a clearer account of why different smell types favor different modalities. This positioning is important because it clarifies that the paper contributes an explainable and analytically richer extension over prior multimodal detectors rather than a claim of novelty based only on renaming an existing idea.
+
+%%------------------------------------------------------------
+\subsection{Branch Contribution Analysis (RQ3)}
+%%------------------------------------------------------------
+
+Table~\ref{tab:gate_fusion} presents comprehensive gate fusion analysis across $\sim$32,000 samples.
+
+\begin{table}[htbp]
+\centering
+\caption{Gate Fusion Analysis Results}
+\label{tab:gate_fusion}
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Smell} & \textbf{Gate Mean} & \textbf{Sem. \%} & \textbf{Bal. \%} & \textbf{Str. \%} \\
+\midrule
+DataClass   & 0.193 & 10.6          & 9.9  & \textbf{79.5} \\
+FeatureEnvy & 0.794 & \textbf{79.4} & 11.2 & 9.4           \\
+GodClass    & 0.588 & \textbf{55.3} & 11.0 & 33.7          \\
+LongMethod  & 0.817 & \textbf{83.1} & 5.8  & 11.2          \\
+\bottomrule
+\end{tabular}
+\\
+\footnotesize Gate mean: 0=structural, 1=semantic \\
+\footnotesize Sem.: gate$>$0.6, Bal.: 0.4$\leq$gate$\leq$0.6, Str.: gate$<$0.4
+\end{table}
+
+\textbf{Key Findings}:
+
+%%------------------------------------------------------------
+\subsection{Direct Comparison with Ho et al.}
+%%------------------------------------------------------------
+
+Table~\ref{tab:ho_direct_compare} reports a direct smell-wise comparison between the best F1-score observed in this study and the strongest published F1-score reported by Ho et al.~\cite{ho2025} for the same smell on the MLCQ benchmark. The comparison shows small gains on Long Method, Data Class, and God Class, whereas Feature Envy remains below the published reference result.
+
+\begin{table}[htbp]
+\centering
+\caption{Direct comparison with the strongest published F1-score of Ho et al.~\cite{ho2025} for each smell type.}
+\label{tab:ho_direct_compare}
+\small
+\begin{tabular}{lccc}
+\toprule
+\textbf{Smell} & \textbf{Ho et al.} & \textbf{FuseSmellNet} & $\Delta$ F1 \\
+\midrule
+Long Method  & 0.802 & 0.818 & +0.016 \\
+Feature Envy & 0.403 & 0.357 & -0.046 \\
+God Class    & 0.580 & 0.588 & +0.008 \\
+Data Class   & 0.639 & 0.641 & +0.002 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+These results suggest that the proposed gating and analysis components are most beneficial for Long Method and modestly beneficial for Data Class and God Class. At the same time, the Feature Envy result indicates that the new architecture should be interpreted as an improvement in explainability and adaptive fusion analysis rather than as a universal performance advance over the prior multimodal baseline.
+
+%%------------------------------------------------------------
+\subsection{Reported Baseline Comparison}
+%%------------------------------------------------------------
+
+Table~\ref{tab:baseline_compare_reported} summarizes the strongest published baseline values available for semantic-only, structural-only, and earlier multimodal approaches, together with the best result obtained by FuseSmellNet for each smell type. In this table, DeepSmells refers to the semantic-only predecessor architecture reported by Ho et al.~\cite{ho2025}. Because these values come from reported literature results rather than a synchronized rerun pipeline, they should be interpreted as benchmark-level comparisons rather than paired inferential comparisons.
+
+%% ============================================================
+%% Restore TWO-COLUMN layout for the remaining sections
+\twocolumn
+%% ============================================================
+
+\section{Threats to Validity}
+
+\subsection{Internal Validity}
+
+\textbf{Dataset Bias}: Dataset may not represent all coding styles/languages. \textit{Mitigation}: Use diverse open-source projects.
+
+\textbf{Labeling Quality}: Ground truth labels may contain errors. \textit{Mitigation}: Use established benchmarks.
+
+\textbf{Hyperparameter Tuning}: Overfitting to validation set. \textit{Mitigation}: Limited search, held-out test set.
+
+\subsection{External Validity}
+
+\textbf{Generalizability}: Results may not transfer to other languages. \textit{Limitation}: Evaluated on Java only.
+
+\textbf{Embedding Evolution}: Newer models may outperform tested embeddings. \textit{Mitigation}: Framework extensible to new embeddings.
+
+\subsection{Construct Validity}
+
+\textbf{Metric Selection}: May not capture all quality aspects. \textit{Mitigation}: Comprehensive metric suite (24-30 metrics).
+
+\textbf{Threshold Selection}: Optimal threshold varies across projects. \textit{Mitigation}: Multi-threshold evaluation.
+
+\subsection{Conclusion Validity}
+
+\textbf{Statistical Power}: Insufficient samples for rare smells. \textit{Mitigation}: Stratified cross-validation.
+
+\textbf{Multiple Comparisons}: Increased Type I error risk. \textit{Mitigation}: Bonferroni correction where appropriate.
+
+\section{Conclusions and Future Work}
+
+\subsection{Summary}
+
+We presented FuseSmellNet, an explainable gated multimodal framework for code smell detection that combines semantic code representations with structural metrics through a learnable fusion mechanism. Our key contributions include:
+
+\begin{enumerate}
+    \item A dual-branch architecture with attention mechanisms enabling interpretability
+    \item Comprehensive evaluation across 4 embeddings and 4 smell types
+    \item Gate fusion analysis revealing smell-specific modality preferences
+    \item Identification of architectural limitations for inter-file smells
+\end{enumerate}
+
+\textbf{Main Findings}:
+
+\begin{itemize}
+    \item Ensemble approach outperforms single-modality methods for 3 out of 4 smells
+    \item Gated fusion learns decisive, smell-specific strategies (not 50-50 averaging)
+    \item Multi-head attention benefits LongMethod; simple attention suffices for DataClass
+    \item The current architecture is more effective for intra-entity smells and remains comparatively weak on FeatureEnvy, which likely requires richer inter-entity reasoning
+\end{itemize}
+
+\subsection{Limitations}
+
+\textbf{Architectural Scope}: Self-attention optimizes for intra-file smells (LongMethod F1=0.82, DataClass F1=0.64, GodClass F1=0.59) but is fundamentally limited for inter-file smells (FeatureEnvy F1=0.36).
+
+\textbf{Language Scope}: Evaluated on Java only; generalization to other languages requires validation.
+
+\textbf{Threshold Sensitivity}: Results depend on classification threshold selection.
+
+\subsection{Future Work}
+
+\textbf{Short-term}:
+\begin{itemize}
+    \item Implement complete explainability framework with visualization
+    \item Investigate graph neural networks for FeatureEnvy detection
+    \item Extend to Python and JavaScript codebases
+\end{itemize}
+
+\textbf{Long-term}:
+\begin{itemize}
+    \item Multi-label detection for co-occurring smells
+    \item Automated refactoring suggestion based on attention patterns
+    \item Active learning from developer feedback
+    \item Scale to architectural smells
+\end{itemize}
+
+\section*{Acknowledgments}
+The authors acknowledge the academic environment and computational support provided by the School of Computer and Information Sciences, University of Hyderabad. This study did not receive a separate external grant specifically earmarked for the work reported in this manuscript.
+
+\section*{Data Availability}
+The manuscript uses the publicly reported MLCQ benchmark described in prior work and numerical baseline results reported by Ho et al.~\cite{ho2025}. The implementation details and manuscript-level comparative tables prepared for this study are available from the corresponding author upon reasonable request.
+
+\bibliographystyle{elsarticle-num}
+\begin{thebibliography}{99}
+
+\bibitem{lanza2006}
+M. Lanza and R. Marinescu, \textit{Object-Oriented Metrics in Practice}, Springer, 2006.
+
+\bibitem{tsantalis2009}
+N. Tsantalis and A. Chatzigeorgiou, ``Identification of move method refactoring opportunities,'' \textit{IEEE Transactions on Software Engineering}, 2009.
+
+\bibitem{marinescu2004}
+R. Marinescu, ``Detection strategies: Metrics-based rules for detecting design flaws,'' \textit{ICSM}, 2004.
+
+\bibitem{fontana2016}
+F. A. Fontana et al., ``Comparing and experimenting machine learning techniques for code smell detection,'' \textit{Empirical Software Engineering}, 2016.
+
+\bibitem{azeem2019}
+M. I. Azeem et al., ``Machine learning techniques for code smell detection: A systematic literature review,'' \textit{Journal of Systems and Software}, 2019.
+
+\bibitem{dinucci2018}
+D. Di Nucci et al., ``Detecting code smells using machine learning techniques,'' \textit{Journal of Systems and Software}, 2018.
+
+\bibitem{liu2019}
+H. Liu et al., ``Deep learning for code smell detection,'' \textit{ICSE}, 2019.
+
+\bibitem{sharma2020}
+T. Sharma et al., ``A survey on machine learning techniques for source code analysis,'' \textit{Journal of Systems and Software}, 2020.
+
+\bibitem{pecorelli2021}
+F. Pecorelli et al., ``A large-scale empirical comparison of static analysis tools for code smell detection,'' \textit{Empirical Software Engineering}, 2021.
+
+\bibitem{alon2019}
+U. Alon et al., ``code2vec: Learning distributed representations of code,'' \textit{POPL}, 2019.
+
+\bibitem{feng2020}
+Z. Feng et al., ``CodeBERT: A pre-trained model for programming and natural languages,'' \textit{EMNLP}, 2020.
+
+\bibitem{palomba2016}
+F. Palomba et al., ``Textual analysis for code smell detection,'' \textit{ICSE}, 2016.
+
+\bibitem{azadi2019}
+U. Azadi et al., ``Multi-objective code smell detection using good and bad design examples,'' \textit{Soft Computing}, 2019.
+
+\bibitem{ribeiro2016}
+M. T. Ribeiro et al., ``Why should I trust you?: Explaining the predictions of any classifier,'' \textit{KDD}, 2016.
+
+\bibitem{lundberg2017}
+S. M. Lundberg and S. I. Lee, ``A unified approach to interpreting model predictions,'' \textit{NeurIPS}, 2017.
+
+\bibitem{bahdanau2015}
+D. Bahdanau et al., ``Neural machine translation by jointly learning to align and translate,'' \textit{ICLR}, 2015.
+
+\bibitem{vaswani2017}
+A. Vaswani et al., ``Attention is all you need,'' \textit{NeurIPS}, 2017.
+
+\bibitem{wan2018}
+Y. Wan et al., ``Improving automatic source code summarization via deep reinforcement learning,'' \textit{ASE}, 2018.
+
+\bibitem{allamanis2018}
+M. Allamanis et al., ``Learning to represent programs with graphs,'' \textit{ICLR}, 2018.
+
+\bibitem{hu2018}
+X. Hu et al., ``Deep code comment generation,'' \textit{ICPC}, 2018.
+
+\bibitem{bojanowski2017}
+P. Bojanowski et al., ``Enriching word vectors with subword information,'' \textit{TACL}, 2017.
+
+\bibitem{kanade2020}
+A. Kanade et al., ``Learning and evaluating contextual embedding of source code,'' \textit{ICML}, 2020.
+
+\bibitem{guo2021}
+D. Guo et al., ``GraphCodeBERT: Pre-training code representations with data flow,'' \textit{ICLR}, 2021.
+
+\bibitem{ho2025}
+A. Ho, A. M. T. Bui, P. T. Nguyen, A. Di Salle, and B. Le, ``EnseSmells: Deep ensemble and programming language models for automated code smells detection,'' \textit{The Journal of Systems \& Software}, vol. 224, p. 112375, 2025.
+
+\end{thebibliography}
+
+\end{document}

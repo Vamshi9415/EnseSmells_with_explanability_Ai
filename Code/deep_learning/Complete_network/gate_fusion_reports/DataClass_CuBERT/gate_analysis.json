@@ -1,0 +1,45 @@
+{
+  "total_samples": 2159,
+  "overall_stats": {
+    "semantic_mean": 0.09944992512464523,
+    "semantic_std": 0.11384088546037674,
+    "semantic_median": 0.061532869935035706,
+    "semantic_min": 0.0016085491515696049,
+    "semantic_max": 0.9999091625213623,
+    "structural_mean": 0.9005500674247742,
+    "structural_std": 0.11384088546037674,
+    "structural_median": 0.9384671449661255,
+    "structural_min": 9.083747863769531e-05,
+    "structural_max": 0.9983914494514465
+  },
+  "by_true_label": {
+    "smelly_samples": {
+      "count": 284,
+      "semantic_mean": 0.18377792835235596,
+      "semantic_std": 0.15563194453716278,
+      "structural_mean": 0.816222071647644,
+      "structural_std": 0.15563194453716278
+    },
+    "non_smelly_samples": {
+      "count": 1875,
+      "semantic_mean": 0.08667704463005066,
+      "semantic_std": 0.10006866604089737,
+      "structural_mean": 0.913322925567627,
+      "structural_std": 0.10006867349147797
+    }
+  },
+  "distribution": {
+    "semantic_dominance_count": 16,
+    "structural_dominance_count": 2143,
+    "semantic_dominance_pct": 0.7410838351088467,
+    "structural_dominance_pct": 99.25891616489115
+  },
+  "percentiles": {
+    "semantic_25": 0.036780718713998795,
+    "semantic_50": 0.061532869935035706,
+    "semantic_75": 0.10182037204504013,
+    "structural_25": 0.8981796503067017,
+    "structural_50": 0.9384671449661255,
+    "structural_75": 0.9632192850112915
+  }
+}
