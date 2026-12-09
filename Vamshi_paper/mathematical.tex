@@ -1,0 +1,213 @@
+
+\documentclass[preprint,12pt]{elsarticle}
+
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+\usepackage{booktabs}
+\usepackage{float}
+
+\usepackage{algpseudocode}
+\usepackage[ruled,linesnumbered]{algorithm2e}
+
+\usepackage{subfig}
+\usepackage{enumitem}
+
+\usepackage{pifont}% http://ctan.org/pkg/pifont
+\newcommand{\cmark}{\ding{51}}
+\newcommand{\xmark}{\ding{55}}
+
+\usepackage{hhline}
+
+\usepackage{bm}
+
+\usepackage{diagbox}
+\usepackage{natbib}
+\usepackage{xcolor}
+\usepackage{comment}
+
+
+
+
+\raggedbottom
+
+
+%% The lineno packages adds line numbers. Start line numbering with
+%% \begin{linenumbers}, end it with \end{linenumbers}. Or switch it on
+%% for the whole article with \linenumbers.
+%% \usepackage{lineno}
+
+\journal{Computers and Electrical Engineering}
+\begin{document}
+
+
+\section{\textcolor{red}{Mathematical Formulation of the proposed approach}}
+
+
+\textcolor{red}{The cross-entropy between the high and low-dimensional probabilities is minimized \begin{equation}
+    \min_{V} \text{CE}(h_{ij}, l_{ij})
+\end{equation} using a gradient-based optimization method equation of (17) in \cite{sun2023laplacian}, where the gradient of the loss function guides the update of the low-dimensional embeddings, denoted as }
+\begin{equation}
+\nabla \mathcal{L}_{CE}(V)    
+\end{equation}
+ 
+
+Here $V$ is the low-dimensional space, $\mathcal{L}_{CE}$ is the cross-entropy loss function over the space, and $\nabla$ denotes the gradient.
+
+%\textcolor{red}{The cross-entropy loss between the high-dimensional probabilities and the low-dimensional probabilities is minimized using gradient-based optimization; the ($\min_{V} \text{CE}(H_{ij}, L_{ij})$) is mapped directly to the gradient ($\nabla \mathcal{L}_{CE}(V)$).}. Here $V$ is the low-dimensional space and $\mathcal{L}_{CE}$ is the cross-entropy loss function.
+
+
+%\textbf{The cross-entropy loss is minimized between the high and low-dimensional probabilities ($\min_{Z} \text{CrossEntropy}(H_{ij}, L_{ij})$) and is equivalent to the gradient of cross-entropy loss ($\nabla \mathcal{L}_{CE}(Z)$).}  
+
+\textcolor{red}{The cluster-preserving visualization information in the proposed approach is obtained using a symmetric graph laplacian matrix partially adopted from Sun et al., \cite{sun2023laplacian}. It has been stated that the multiplicity of the zero eigenvalue of a Laplacian matrix corresponds to \textit{`$c_{g}$'}. Therefore, an effort is made to maximize the number of eigenvalues in the Laplacian matrix to enhance the number of clusters in a low-dimensional space ($V$). Hence, \textit{`$c_{g}$'} number of clusters are preserved using} 
+\begin{equation}
+    \lambda \text{Tr}(E_{Q} Q E_{Q}^T)
+\end{equation}
+Term (2) simplifies to the gradient of the regularization term
+\begin{equation}
+   \lambda \nabla \mathcal{L}_{Reg}(V)  
+\end{equation}
+as presented in equation (14) of Sun et al., \cite{sun2023laplacian}.
+
+\textcolor{red}{The proposed approach is defined by using term (1) and term (2)}
+\textcolor{red}{
+\begin{equation}
+    \min_{V} \text{CE}(h_{ij} , l_{ij}) + \lambda \text{Tr}(E_{Q} Q E_{Q}^T) 
+\end{equation}}
+
+\textcolor{red}{The terms in expression 3 are defined below with their respective notations in Table \ref{notations_table}.}
+\begin{itemize}
+    \item \textcolor{red}{$E_{Q}$ represents the eigenvectors of the Laplacian matrix ($Q$) with the fewest \textit{`$c_{g}$'} eigenvalues produced from a low-dimensional affinity matrix $L_{af}$. $L_{af}$ functionality is provided in Section 3.2.1}
+    \item \textcolor{red}{$h_{ij}$ represents symmetric high-dimensional probabilities, whereas $l_{ij}$ represents low-dimensional probabilities.}
+    \item \textcolor{red}{$\lambda$ (lambda) is the regularization parameter that controls the influence of the Laplacian-based gradient ($\nabla \mathcal{L}_{Reg}(V)$) guiding the optimization to produce quality embeddings by balancing local and global neighborhood preservation.}
+    \item \textcolor{red}{The regularization term $\lambda \text{Tr}(E_{Q} Q E_{Q}^T)$ maximizes the number of zero eigenvalues in the Laplacian matrix $Q$, acting as repulsive forces to maintain separation between distinct points corresponding to the \textit{`$c_{g}$'} clusters in high-dimensional space.}
+\end{itemize}
+
+
+
+\textcolor{red}{The proposed approach adopts partial components of UMAP \cite{umap_reference},  which are then used to construct the k-NN graph, calculate the high and low-dimensional probabilities and minimise the cross-entropy between the high and low-dimensional spaces. $HM_QCv$ also partially adopts partial components of LAPtSNE \cite{sun2023laplacian}, which are then used for regularization by preserving \textit{`$c_{g}$'} clusters.}
+Therefore, the proposed approach is defined using term (2) and term (4) in the expression below.
+
+
+\textcolor{red}{
+\begin{equation}\label{finalpm}
+    \nabla \mathcal{L}_{CE}(V) + \lambda \nabla \mathcal{L}_{Reg}(V))
+\end{equation}}
+
+\textcolor{red}{Therefore, our proposed approach achieves computational efficiency by adopting the partial component of UMAP \cite{umap_reference} and is robust to outliers. Our approach partially adopts LAPtSNE \cite{sun2023laplacian} to obtain the cluster-preserving visualisation in the low-dimensional space to maintain the integrity of the original relationships by preserving both the local and global structure. Our proposed approach is also prominently validated through experiments that demonstrate the efficacy of cluster-preserving visualisation within low-dimensional space.}
+
+
+
+
+
+\section{\textcolor{red}{Computational Complexity Analysis}}
+
+
+
+
+
+
+
+
+
+
+
+\textcolor{red}{$n_{i}$ is the number of data points, $hd$ is the dimensions in high-dimensional space, $ld$ is the dimensions in low-dimensional space, $t$ is the number of iterations and $k$ is the number of nearest neighbors. The
+complexity analysis of our proposed approach is provided phase-wise below.}
+
+%$n_{i}$ is the number of data points, $hd$ is the input feature dimension, $ld$ is the dimensions in lower dimensional space, $t$ iterations and $k$ the number of nearest neighbors. The complexity analysis of our proposed approach is provided phase-wise below.}
+
+\textbf{\textcolor{red}{Phase-1:}} 
+\textcolor{red}{Construct a $k$-NN graph using the partial component of UMAP \cite{umap_reference}. The time complexity of constructing $k$-NN is
+\[
+O(kn_{i} \log n_{i})
+\]
+while the space complexity is $O(kn_{i})$, where only the $k$ nearest neighbors for each node are stored.}
+
+
+%Construct a sparse $k$-nearest neighbor graph ($k$-NN) using nearest neighbors. The time complexity of constructing $k$-NN using \cite{cover1967nearest} is %this step is: %This avoids the $O(N^2 d)$ cost of computing all pairwise distances. 
+%\[
+%O(kn_{i} \log n_{i})
+%\]
+%where the space complexity is $O(kn_{i})$, since only the $k$ nearest neighbors for each node are stored.}
+
+%For each data point, high-dimensional probabilities are computed with respect to its $k$ nearest neighbors. Since the graph contains $O(kN)$ edges, the time complexity is:
+%\[
+%O(kN)
+%\]
+%instead of $O(N^2)$ for dense techniques such as exact t-SNE.
+
+\textbf{\textcolor{red}{Phase-2:}}  
+\textcolor{red}{
+The graph Laplacian matrix is constructed for high-dimensional neighborhood relationships by using a $k$-NN graph. As the adjacency matrix has $(kn_{i})$ non-zero entries , the Laplacian matrix is computed by adopting the partial components of LAPtSNE \cite{sun2023laplacian}. Thus, the time complexity is
+\[
+O(kn_{i})
+\]
+where the space complexity $O(kn_{i})$.}
+
+
+%Using the sparse $k$-NN graph, the graph Laplacian matrix is constructed to model the high-dimensional neighborhood relationships. Since the adjacency matrix has $O(kn_{i})$ non-zero entries, the Laplacian computation is done using \cite{chung1997spectral} that involves only sparse matrix operations. Thus, the time complexity is 
+%\[
+%O(kn_{i})
+%\]
+%where the space complexity $O(kn_{i})$.}
+
+\textbf{\textcolor{red}{Phase-3:}} 
+\textcolor{red}{
+Compute the `$ld$' smallest non-zero eigenvalues and their corresponding eigenvectors of the Laplacian matrix to initialize the embeddings in the low-dimensional space. The `$ld$' smallest eigen vectors are computed on one pass through the Laplacian matrix with $O(k.(ld))$ time complexity. The low-dimensional probabilities are computed for each edge in the $k$-NN graph. The cost per edge is constant; for a graph that contains $kn_{i}$ edges, the time complexity is 
+\[
+O(kn_{i})
+\]. The procedure is repeated iteratively for $t$ times defined in step 9 in Algorithm 1. Therefore, the time complexity for this step is:
+\[
+O(kn_{i}) \cdot t \ %\text{time}  %\quad O(kn) \ \text{space}
+\].}
+%Initialize the embedding in the low-dimensional space by computing the $ld$ smallest non-zero eigenvalues and their corresponding eigenvectors of the graph Laplacian obtained in Phase-2. The $ld$ smallest eigen vectors are computed on one pass through the sparse Laplacian with $O(k.(ld))$ non-zero entries, time complexity is given as:
+%\[
+%O(kn_{i})
+%\]
+%Given the initial embedding of low-dimensional space, low-dimensional probabilities are computed for each edge in the $k$-NN graph. Since the graph contains $O(kn_{i})$ edges, the cost per edge is constant. The low-dimensional probabilities are calculated for the $t$ iterations defined in step 9 in Algorithm \ref{hmqcvalgo}. The time complexity 
+%This step is performed at each optimization iteration.}
+
+\textbf{\textcolor{red}{Phase-4:}}  
+\textcolor{red}{
+Minimize the cross-entropy loss between the high-dimensional and low-dimensional probabilities. This optimisation over the $k$-NN graph requires $O(kn_{i})$ computations per iteration. For $t$ iterations defined in step 9 in Algorithm 1, the total complexity is: 
+\[
+O(kn_{i}) \cdot t \ 
+\]
+The sparsity of the $k$-NN graph ensures that the method scales efficiently to large datasets.}
+
+%Minimize the cross-entropy loss between the high-dimensional and low-dimensional probabilities.  
+%This optimization is performed over the sparse $k$-NN graph and requires $O(kn_{i})$ computations per iteration.  
+%For $t$ optimization iterations defined in step 8 in Algorithm \ref{hmqcvalgo}, the total complexity is:
+%\[
+%O(kn_{i}) \cdot t \ %\text{time} %\quad O(kn) \ \text{space}
+%\]
+%The sparsity of the $k$-NN graph ensures that the method scales efficiently to large datasets.}
+
+\textbf{\textcolor{red}{Overall Complexity:}}  
+\textcolor{red}{The total time complexity of the proposed approach is:
+\[
+O\big(kn_{i} \log n_{i} + kn_{i} + kn_{i}\cdot t  + kn_{i} \cdot t\big) \approx O\big(kn_{i} (\log n_{i} + t)\big)
+\]
+where the space complexity is $O(kn_{i})$. 
+}
+
+
+
+%\textcolor{red}{The proposed approach $HM\_QCv$ adopts part of UMAP’s \cite{umap_reference} framework, while introducing additional steps such as Laplacian-based initialization, cross-entropy loss minimization, and regularization. Specifically, we use UMAP’s \cite{umap_reference} efficient $k$-nearest neighbor graph construction, which avoids computing all $O(n_{i}^2)$ pairwise distances as in LAPtSNE \cite{sun2023laplacian}. This sparse representation is crucial to keep computational costs low.} 
+
+\textcolor{red}{
+Specifically, by adopting UMAP \cite{umap_reference}, the efficient construction of the $k$-NN graph avoids computing the
+entire $O(n_{i}^{2})$ pairwise distances as in LAPtSNE \cite{sun2023laplacian}. This sparse representation is crucial to keep computational costs low. We initialize the low-dimensional embeddings using the `$ld$' smallest non-zero
+eigenvectors of the Laplacian matrix instead of fuzzy set, followed by cross-entropy minimization restricted to the $k$-NN edges. This procedure for every iteration optimizes and retains the low-dimensional representation. Thus, the time complexity is $O(kn_{i} (\log n_{i} + t))$ against the time complexity $O(n_{i}^{2})$ of LAPtSNE \cite{sun2023laplacian}.}
+
+\bibliographystyle{elsarticle-num}
+\bibliography{md}
+
+\end{document}
+
+    
+
+

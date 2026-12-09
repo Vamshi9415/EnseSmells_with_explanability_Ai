@@ -1,0 +1,10 @@
+Change Log
+-----------
+
+* elsarticle.dtx
+
+1. 'preprint' option has been modified to remove the line
+   'Preprint submitted to Elsevier' in the footer of the PDF.
+
+
+------------------------------------------------------------------------
