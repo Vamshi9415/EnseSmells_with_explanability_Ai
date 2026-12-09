@@ -2,7 +2,7 @@
 
 FuseSmellNet is a PyTorch research implementation for detecting code smells in Java on the MLCQ benchmark. It combines **code embeddings** with **structural software metrics** and learns how much to weight each input for a given prediction. The project evaluates four smells (Long Method, Feature Envy, God Class, and Data Class) using CodeBERT, code2vec, CuBERT, and TokenIndexing.
 
-[Manuscript](FuseSmellNet_final.tex) · [Benchmark CSV](Code/deep_learning/Complete_network/Training_Module/final_benchmark_tuned.csv) · [Gate analysis](Code/deep_learning/Complete_network/gate_fusion_reports/COMPREHENSIVE_SUMMARY.md)
+[Benchmark CSV](Code/deep_learning/Complete_network/Training_Module/final_benchmark_tuned.csv) · [Gate analysis](Code/deep_learning/Complete_network/gate_fusion_reports/COMPREHENSIVE_SUMMARY.md)
 
 ## How the model works
 
@@ -14,7 +14,7 @@ The [model implementation](Code/deep_learning/Complete_network/Ensemble_module/E
 
 ## Saved benchmark results
 
-These are the highest-F1 rows per smell in the checked-in [tuned benchmark CSV](Code/deep_learning/Complete_network/Training_Module/final_benchmark_tuned.csv). The [manuscript](FuseSmellNet_final.tex) also reports a separate set of headline results, so cite the specific table or artifact you use.
+These are the highest-F1 rows per smell in the checked-in [tuned benchmark CSV](Code/deep_learning/Complete_network/Training_Module/final_benchmark_tuned.csv).
 
 | Code smell | Best input representation | Precision | Recall | F1 | MCC |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -35,7 +35,7 @@ The training script evaluates thresholds of 0.3, 0.4, and 0.5 on the validation 
 | [`Training_Module/`](Code/deep_learning/Complete_network/Training_Module/) | Training scripts, fold checkpoints, histories, and benchmark summaries |
 | [`Explainability/`](Code/deep_learning/Complete_network/Explainability/) and [`gate_fusion_reports/`](Code/deep_learning/Complete_network/gate_fusion_reports/) | Prediction explanations and saved gate-analysis reports and plots |
 | [`Code/machine_learning/`](Code/machine_learning/) and [`Code/deep_learning/jupyter_notebook/`](Code/deep_learning/jupyter_notebook/) | Machine-learning baselines and exploratory notebooks |
-| [`FuseSmellNet_final.tex`](FuseSmellNet_final.tex) and [`RESEARCH_PAPER.md`](RESEARCH_PAPER.md) | Manuscript source and research notes |
+| [`RESEARCH_PAPER.md`](RESEARCH_PAPER.md) | Research notes |
 
 ## Regenerate the gate-analysis plots
 
