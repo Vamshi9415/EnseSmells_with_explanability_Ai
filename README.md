@@ -36,7 +36,6 @@ The training script evaluates thresholds of 0.3, 0.4, and 0.5 on the validation 
 | [`Explainability/`](Code/deep_learning/Complete_network/Explainability/) and [`gate_fusion_reports/`](Code/deep_learning/Complete_network/gate_fusion_reports/) | Prediction explanations and saved gate-analysis reports and plots |
 | [`Code/machine_learning/`](Code/machine_learning/) and [`Code/deep_learning/jupyter_notebook/`](Code/deep_learning/jupyter_notebook/) | Machine-learning baselines and exploratory notebooks |
 | [`FuseSmellNet_final.tex`](FuseSmellNet_final.tex) and [`RESEARCH_PAPER.md`](RESEARCH_PAPER.md) | Manuscript source and research notes |
-| [`HMQCv_publishedpaper.pdf`](HMQCv_publishedpaper.pdf) and [`Vamshi_paper/`](Vamshi_paper/) | HMQCv paper and source materials for the separate clustering study |
 
 ## Regenerate the gate-analysis plots
 
